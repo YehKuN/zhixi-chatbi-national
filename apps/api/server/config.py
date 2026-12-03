@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     metadata_database_url: str = Field(alias="METADATA_DATABASE_URL")
     datasource_root: Path = Field(alias="DATASOURCE_ROOT")
     artifact_root: Path = Field(alias="ARTIFACT_ROOT")
+    semantic_catalog_root: Path = Field(
+        default=Path("./semantic_catalogs"), alias="SEMANTIC_CATALOG_ROOT"
+    )
+    semantic_router_mode: Literal["off", "shadow", "on"] = Field(
+        default="shadow", alias="SEMANTIC_ROUTER_MODE"
+    )
+    semantic_router_min_confidence: float = Field(
+        default=0.7, ge=0.5, le=1.0, alias="SEMANTIC_ROUTER_MIN_CONFIDENCE"
+    )
     script_workspace_root: Path = Field(
         default=Path("./storage/script-workspaces"),
         alias="SCRIPT_WORKSPACE_ROOT",

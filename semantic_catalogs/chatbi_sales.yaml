@@ -1,0 +1,151 @@
+id: chatbi_sales
+name: 示例销售订单（中文）
+version: 1
+priority: 300
+match_columns:
+  - order_date
+  - region
+  - channel
+  - order_amount
+  - gross_profit
+  - customer_segment
+  - payment_status
+model:
+  id: sales_order
+  table: dataset
+  time_dimension: month
+  joins: []
+dimensions:
+  - id: month
+    name: 月份
+    description: 下单日期所在自然月，格式 YYYY-MM
+    synonyms: [月度, 按月, 每月]
+    expression: SUBSTR(CAST(order_date AS CHAR), 1, 7)
+    type: time
+    format: month
+  - id: order_date
+    name: 下单日期
+    description: 订单的实际下单日期
+    synonyms: [日期, 下单时间]
+    column: order_date
+    type: time
+    format: date
+  - id: region
+    name: 区域
+    description: 订单所属大区
+    synonyms: [大区, 地区]
+    column: region
+    type: categorical
+    values: [华东, 华南, 华北, 西南, 西北, 东北, 华中]
+  - id: city
+    name: 城市
+    description: 订单所属城市
+    synonyms: [地市]
+    column: city
+    type: categorical
+  - id: product
+    name: 产品
+    description: 订单购买的产品或模块
+    synonyms: [产品线, 商品]
+    column: product
+    type: categorical
+  - id: customer_segment
+    name: 客户分层
+    description: 客户的经营分层
+    synonyms: [客群, 客户群体, 客户类型]
+    column: customer_segment
+    type: categorical
+  - id: channel
+    name: 渠道
+    description: 订单来源渠道
+    synonyms: [来源渠道, 销售渠道]
+    column: channel
+    type: categorical
+    values: [直销, 渠道, 线上, 线下, 合作伙伴]
+  - id: payment_status
+    name: 回款状态
+    description: 订单的回款状态
+    synonyms: [付款状态, 收款状态]
+    column: payment_status
+    type: categorical
+    values: [已回款, 未回款, 部分回款]
+  - id: sales_rep
+    name: 销售代表
+    description: 负责该订单的销售代表
+    synonyms: [销售, 负责人]
+    column: sales_rep
+    type: categorical
+metrics:
+  - id: sales_amount
+    name: 销售额
+    description: 订单金额合计，包含已回款与未回款订单
+    synonyms: [营收, 销售收入, 成交额, GMV, 销售金额]
+    formula: SUM(order_amount)
+    kind: additive
+    format: currency
+    unit: 元
+    decimals: 2
+    dimensions: [month, order_date, region, city, product, customer_segment, channel, payment_status, sales_rep]
+    owner: 销售运营
+    certified: true
+    version: 1
+  - id: gross_profit
+    name: 毛利
+    description: 订单毛利合计
+    synonyms: [毛利额, 利润]
+    formula: SUM(gross_profit)
+    kind: additive
+    format: currency
+    unit: 元
+    decimals: 2
+    dimensions: [month, order_date, region, city, product, customer_segment, channel, payment_status, sales_rep]
+    owner: 财务
+    certified: true
+    version: 1
+  - id: order_count
+    name: 订单量
+    description: 订单笔数
+    synonyms: [订单数, 单量, 订单笔数]
+    formula: COUNT(*)
+    kind: additive
+    format: integer
+    dimensions: [month, order_date, region, city, product, customer_segment, channel, payment_status, sales_rep]
+    owner: 销售运营
+    certified: true
+    version: 1
+  - id: customer_count
+    name: 客户数
+    description: 去重客户数量
+    synonyms: [客户数量, 去重客户]
+    formula: COUNT(DISTINCT customer_id)
+    kind: additive
+    format: integer
+    dimensions: [month, order_date, region, city, product, customer_segment, channel, payment_status, sales_rep]
+    owner: 销售运营
+    certified: true
+    version: 1
+  - id: avg_order_value
+    name: 客单价
+    description: 销售额除以订单量
+    synonyms: [平均订单金额, 单均金额, 客单]
+    formula: SUM(order_amount) / NULLIF(COUNT(*), 0)
+    kind: average
+    format: currency
+    unit: 元
+    decimals: 2
+    dimensions: [month, order_date, region, city, product, customer_segment, channel, payment_status, sales_rep]
+    owner: 销售运营
+    certified: true
+    version: 1
+  - id: gross_margin
+    name: 毛利率
+    description: 毛利除以销售额
+    synonyms: [毛利率水平, 毛利占比]
+    formula: SUM(gross_profit) / NULLIF(SUM(order_amount), 0)
+    kind: ratio
+    format: percent
+    decimals: 2
+    dimensions: [month, order_date, region, city, product, customer_segment, channel, payment_status, sales_rep]
+    owner: 财务
+    certified: true
+    version: 1

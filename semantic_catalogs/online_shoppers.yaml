@@ -1,0 +1,125 @@
+id: online_shoppers
+name: 在线商店访客购买意向
+version: 1
+priority: 200
+match_columns:
+  - purchased_flag
+  - month_num
+  - traffic_type
+  - visitor_type
+  - page_values
+model:
+  id: online_session
+  table: dataset
+  time_dimension: month_num
+  joins: []
+dimensions:
+  - id: month_num
+    name: 月份
+    description: 会话所在月份（1-12）
+    synonyms: [月度, 按月]
+    column: month_num
+    type: time
+    format: integer
+  - id: month
+    name: 月份名称
+    description: 会话月份英文缩写
+    synonyms: [月份文本]
+    column: month
+    type: categorical
+  - id: region
+    name: 区域
+    description: 访客所在区域编号
+    synonyms: [地区, 大区]
+    column: region
+    type: categorical
+  - id: traffic_type
+    name: 流量类型
+    description: 访客来源流量类型
+    synonyms: [流量来源, 渠道]
+    column: traffic_type
+    type: categorical
+  - id: visitor_type
+    name: 访客类型
+    description: 新访客或回访访客
+    synonyms: [用户类型, 新老访客]
+    column: visitor_type
+    type: categorical
+  - id: browser
+    name: 浏览器
+    description: 访客使用的浏览器
+    synonyms: [浏览器类型]
+    column: browser
+    type: categorical
+  - id: operating_systems
+    name: 操作系统
+    description: 访客使用的操作系统编号
+    synonyms: [系统, OS]
+    column: operating_systems
+    type: categorical
+  - id: weekend_flag
+    name: 是否周末
+    description: 会话是否发生在周末
+    synonyms: [周末]
+    column: weekend_flag
+    type: boolean
+  - id: weekend
+    name: 周末文本
+    description: 原始周末布尔文本
+    synonyms: [周末标记]
+    column: weekend
+    type: categorical
+metrics:
+  - id: session_count
+    name: 会话数
+    description: 访客会话总数
+    synonyms: [访问数, 访问量, 会话量]
+    formula: COUNT(*)
+    kind: additive
+    format: integer
+    dimensions: [month_num, month, region, traffic_type, visitor_type, browser, operating_systems, weekend_flag, weekend]
+    owner: 增长运营
+    certified: true
+  - id: purchase_count
+    name: 购买会话数
+    description: 产生购买的会话数
+    synonyms: [购买数, 成交会话, 转化数]
+    formula: SUM(purchased_flag)
+    kind: additive
+    format: integer
+    dimensions: [month_num, month, region, traffic_type, visitor_type, browser, operating_systems, weekend_flag, weekend]
+    owner: 增长运营
+    certified: true
+  - id: conversion_rate
+    name: 购买转化率
+    description: 购买会话数除以会话总数
+    synonyms: [转化率, 购买率, 成交率]
+    formula: SUM(purchased_flag) / NULLIF(COUNT(*), 0)
+    kind: ratio
+    format: percent
+    decimals: 2
+    dimensions: [month_num, month, region, traffic_type, visitor_type, browser, operating_systems, weekend_flag, weekend]
+    owner: 增长运营
+    certified: true
+  - id: avg_page_value
+    name: 平均页面价值
+    description: 会话页面价值均值
+    synonyms: [页面价值, 平均页面价值]
+    formula: AVG(page_values)
+    kind: average
+    format: number
+    decimals: 2
+    dimensions: [month_num, month, region, traffic_type, visitor_type, browser, operating_systems, weekend_flag, weekend]
+    owner: 增长运营
+    certified: true
+  - id: avg_bounce_rate
+    name: 平均跳出率
+    description: 会话跳出率均值
+    synonyms: [跳出率]
+    formula: AVG(bounce_rates)
+    kind: average
+    format: percent
+    decimals: 2
+    dimensions: [month_num, month, region, traffic_type, visitor_type, browser, operating_systems, weekend_flag, weekend]
+    owner: 增长运营
+    certified: true

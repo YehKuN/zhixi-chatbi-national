@@ -665,6 +665,7 @@ def _validate_payload(event_type: RunEventType, payload: dict[str, object]) -> N
             if event_type is RunEventType.RUN_PROTOCOL_SELECTED and value in {
                 "opening",
                 "replayed",
+                "semantic_router",
             }:
                 continue
             raise ValueError("Run 协议选择方式无效")

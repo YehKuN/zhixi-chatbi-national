@@ -75,6 +75,7 @@ from application.model_runtime import OpenAICompatibleModelClient, RunDeadline
 from application.result_outputs import ResultOutputService
 from application.run_execution import RunExecutionContext
 from application.runtime_wait import RuntimeWaitCanceled, RuntimeWaitTimedOut, await_runtime_call
+from runtime.semantic_route import try_semantic_route
 from application.script_workspace import ScriptWorkspaceManager
 
 ModelClientFactory = Callable[[ModelRuntimeSnapshot, str, RunDeadline], ModelClientPort]
@@ -231,6 +232,18 @@ class RunRuntimeService:
         )
         if isinstance(schema, AgentFailure):
             raise RunRuntimeError(schema)
+        semantic_outcome = await try_semantic_route(
+            settings=self._settings,
+            db=self._db,
+            execution=execution,
+            schema=schema.schema_summary,
+            deadline=deadline,
+            events=self._events,
+            cancel=cancel,
+            datalink_client=self._datalink_management_client,
+        )
+        if semantic_outcome is not None:
+            return semantic_outcome
         opening_started_at = await self._start_preparation(context.run_id, "run_opening")
         opening_projection = opening_context_projection(
             context=context.conversation_context,

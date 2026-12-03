@@ -1,0 +1,127 @@
+id: bank_marketing
+name: 银行电话营销活动
+version: 1
+priority: 200
+match_columns:
+  - subscribed_flag
+  - month_num
+  - job
+  - balance
+  - contact
+model:
+  id: bank_campaign
+  table: dataset
+  time_dimension: month_num
+  joins: []
+dimensions:
+  - id: month_num
+    name: 月份
+    description: 电话营销活动所在月份（1-12）
+    synonyms: [月度, 按月]
+    column: month_num
+    type: time
+    format: integer
+  - id: month
+    name: 月份名称
+    description: 活动月份英文缩写
+    synonyms: [月份文本]
+    column: month
+    type: categorical
+  - id: job
+    name: 职业
+    description: 客户职业
+    synonyms: [职业类型]
+    column: job
+    type: categorical
+  - id: marital
+    name: 婚姻状况
+    description: 客户婚姻状况
+    synonyms: [婚姻]
+    column: marital
+    type: categorical
+  - id: education
+    name: 教育程度
+    description: 客户教育程度
+    synonyms: [学历]
+    column: education
+    type: categorical
+  - id: contact
+    name: 联系方式
+    description: 本次营销的联系方式
+    synonyms: [联系渠道]
+    column: contact
+    type: categorical
+  - id: housing
+    name: 住房贷款
+    description: 客户是否有住房贷款
+    synonyms: [房贷]
+    column: housing
+    type: categorical
+  - id: loan
+    name: 个人贷款
+    description: 客户是否有个人贷款
+    synonyms: [贷款]
+    column: loan
+    type: categorical
+  - id: previous_outcome
+    name: 上次活动结果
+    description: 上一次营销活动的结果
+    synonyms: [历史活动结果]
+    column: previous_outcome
+    type: categorical
+metrics:
+  - id: lead_count
+    name: 触达客户数
+    description: 电话营销触达的客户记录数
+    synonyms: [触达数, 客户数, 名单数]
+    formula: COUNT(*)
+    kind: additive
+    format: integer
+    dimensions: [month_num, month, job, marital, education, contact, housing, loan, previous_outcome]
+    owner: 营销运营
+    certified: true
+  - id: subscribed_count
+    name: 订阅客户数
+    description: 成功订阅定期存款的客户数
+    synonyms: [订阅数, 转化数, 成功数]
+    formula: SUM(subscribed_flag)
+    kind: additive
+    format: integer
+    dimensions: [month_num, month, job, marital, education, contact, housing, loan, previous_outcome]
+    owner: 营销运营
+    certified: true
+  - id: subscription_rate
+    name: 订阅转化率
+    description: 订阅客户数除以触达客户数
+    synonyms: [转化率, 订阅率, 成功率]
+    formula: SUM(subscribed_flag) / NULLIF(COUNT(*), 0)
+    kind: ratio
+    format: percent
+    decimals: 2
+    dimensions: [month_num, month, job, marital, education, contact, housing, loan, previous_outcome]
+    owner: 营销运营
+    certified: true
+  - id: avg_balance
+    name: 平均余额
+    description: 客户账户平均余额
+    synonyms: [平均账户余额, 余额均值]
+    formula: AVG(balance)
+    kind: average
+    format: currency
+    unit: 元
+    decimals: 2
+    dimensions: [month_num, month, job, marital, education, contact, housing, loan, previous_outcome]
+    owner: 营销运营
+    certified: true
+  - id: avg_duration
+    name: 平均通话时长
+    description: 本次营销电话平均通话秒数
+    synonyms: [平均通话, 通话时长]
+    formula: AVG(duration)
+    kind: average
+    format: number
+    unit: 秒
+    decimals: 1
+    dimensions: [month_num, month, job, marital, education, contact, housing, loan, previous_outcome]
+    owner: 营销运营
+    certified: true

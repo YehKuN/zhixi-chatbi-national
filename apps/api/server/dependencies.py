@@ -5,8 +5,8 @@ from collections.abc import AsyncIterator
 from contextlib import suppress
 from typing import Annotated
 
-from application.agent_ports import DataLinkMcpPort
 from application.admin_service import AdminService
+from application.agent_ports import DataLinkMcpPort
 from application.artifacts import ArtifactStore
 from application.auth_service import AuthContext, AuthService
 from application.datalink_client import DataLinkManagementPort
@@ -15,13 +15,14 @@ from application.datalink_validation import DataLinkValidationService
 from application.datalink_versions import DataLinkVersionsService
 from application.dataset_overview import DatasetOverviewService
 from application.datasource_factory import build_datasource_service
+from application.datasources import DataSourceService
 from application.diagnosis_intent import DiagnosisIntentService
 from application.diagnosis_service import DiagnosisService
-from application.datasources import DataSourceService
 from application.model_capability_probe import LangChainModelCapabilityProbe
 from application.model_profiles import ModelProfileService
 from application.script_workspace import SessionWorkspaceManager
 from application.secret_cipher import SecretCipher
+from application.semantic_service import SemanticService
 from application.sessions import SessionService
 from contracts.errors import AppError, ErrorCode
 from fastapi import Depends, Request
@@ -40,6 +41,7 @@ from runtime.run_event_pipeline import RunEventPipeline
 from runtime.run_event_stream import RunEventStream
 from runtime.run_history_service import RunHistoryService
 from runtime.run_service import RunService
+from semantic.loader import SemanticCatalogRegistry, get_catalog_registry
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.config import Settings
@@ -275,6 +277,25 @@ def get_diagnosis_intent_service(
         SecretRepository(db),
         cipher,
         enterprise_id=auth.enterprise.id if auth is not None else None,
+    )
+
+
+def get_semantic_registry(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SemanticCatalogRegistry:
+    return get_catalog_registry(str(settings.semantic_catalog_root.resolve()))
+
+
+def get_semantic_service(
+    datasources: Annotated[DataSourceService, Depends(get_datasource_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SemanticService:
+    """语义服务复用数据源只读网关、企业作用域与查询超时。"""
+
+    return SemanticService(
+        datasources,
+        get_semantic_registry(settings),
+        query_timeout_seconds=settings.query_timeout_seconds,
     )
 
 

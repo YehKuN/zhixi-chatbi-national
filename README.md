@@ -4,7 +4,7 @@
 
 **在线演示：http://8.163.102.104:18080** — 已部署上线，评审期间保持可用。登录所需评审测试账号随提交包单独提供，不写入本仓库。
 
-**代码仓库：https://github.com/YehKuN/zhixi-chatbi**
+**代码仓库：https://github.com/YehKuN/zhixi-chatbi-national**
 
 | 团队信息 | |
 | --- | --- |
@@ -96,6 +96,28 @@
 | 模型设置 | OpenAI-compatible 配置、能力探测、测试、激活；密钥只存服务端 |
 | 平台管理台 | 独立管理员鉴权、企业与成员治理、停用与重置密码、Token 用量统计 |
 | 数据导出 | 看板 CSV、报告 CSV / Markdown、图表原图、诊断 CSV；统一 UTF-8 BOM 与 RFC 4180 转义 |
+
+## 统一语义内核（国赛 P0-1）
+
+国赛版在省赛代码基础上新增 `packages/semantic` 与 `semantic_catalogs/`，把“认证指标”从诊断引擎扩展到问数链路：
+
+- **认证目录**：`semantic_catalogs/*.yaml` 定义指标、维度、时间字段与逻辑模型；指标公式只允许受限聚合、`CASE`、`NULLIF` 与四则运算，不接受任意 SQL。
+- **MQL 契约**：模型只输出指标、维度、筛选、时间范围、对比与排序，不输出 SQL；未知字段或未认证指标直接拒绝。
+- **确定性编译**：`MQL → SQLGlot AST → 方言 SQL`，同一指标同一问题生成同一条只读 SQL。
+- **双路径回退**：命中认证指标走语义快路径；未命中或执行失败回退现有 Agent，不改变原有问数能力。
+- **证据与口径**：查询复用 Data Gateway 的只读、LIMIT、遮蔽与审计；答案附 SQL 审计号、指标口径与返回行数。
+- **开关**：`SEMANTIC_ROUTER_MODE=shadow` 只记录候选、不改变答案；验收通过后改为 `on` 启用确定性快路径。
+
+新增接口：
+
+```text
+GET  /datasources/{id}/semantic/catalog   当前数据源匹配的认证指标与维度
+POST /datasources/{id}/semantic/parse     中文问题 -> MQL（只解析，不执行）
+POST /datasources/{id}/semantic/compile   MQL -> SQL 与口径（只编译，不执行）
+POST /datasources/{id}/semantic/query     MQL -> 只读结果 + SQL 审计号
+```
+
+当前目录包含示例销售订单、UCI 银行营销、UCI 在线商店三套认证目录；默认 `shadow`，不改变生产行为。
 
 ## 界面预览
 
@@ -238,6 +260,9 @@ py -3.12 -m venv .venv-sandbox
 | `METADATA_DATABASE_URL` | 是 | 默认 `sqlite+aiosqlite:///./storage/metadata.db` |
 | `DATALINK_BASE_URL` / `DATALINK_MCP_URL` | 是 | 默认 `http://localhost:8281` 与 `/mcp` |
 | `DATALINK_LLM_*` | 建图时 | DataLink 建图模型配置，密钥只走环境变量 |
+| `SEMANTIC_CATALOG_ROOT` | 否 | 认证语义目录根目录，默认 `./semantic_catalogs` |
+| `SEMANTIC_ROUTER_MODE` | 否 | `off` / `shadow` / `on`；默认 `shadow`，只记录候选不改变答案 |
+| `SEMANTIC_ROUTER_MIN_CONFIDENCE` | 否 | 语义快路径最低置信度，默认 `0.7` |
 
 完整的 100+ 项配置见 [.env.example](.env.example)，逐项含义与生产部署步骤见提交包中的《配置与体验说明》。
 
@@ -256,7 +281,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **828 项通过**，前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **850 项通过**（含 22 项统一语义内核测试），前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 
@@ -293,5 +318,5 @@ npm run build
 
 ## 版本
 
-V1.1 · 2026-11-17 · 参赛提交版（与线上生产环境一致）
+V2.0-National · 2026-12-03 · 国赛开发版（基于省赛提交版，新增统一语义内核；生产环境未同步）
 

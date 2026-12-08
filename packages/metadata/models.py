@@ -165,6 +165,12 @@ class SessionModel(TimestampMixin, Base):
     selected_datasource_id: Mapped[str | None] = mapped_column(
         ForeignKey("data_sources.id", ondelete="SET NULL")
     )
+    parent_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sessions.id", ondelete="SET NULL"), index=True
+    )
+    branched_from_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("runs.id", ondelete="SET NULL")
+    )
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

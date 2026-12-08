@@ -87,7 +87,7 @@
 | 模块 | 能力 |
 | --- | --- |
 | 经营驾驶舱 | 记录规模、购买转化率、覆盖月份、平均页面价值；月度记录与转化双轴趋势、流量来源结构、分组转化 TOP5、数据预警 |
-| 智能工作台 | 独立全屏视图：历史会话切换与删除、图表导出、入场动效、背景壁纸（图片 / MP4 循环，IndexedDB 持久化） |
+| 智能工作台 | 独立全屏视图：历史会话切换、删除与分支、图表导出、入场动效、背景壁纸（图片 / MP4 循环，IndexedDB 持久化） |
 | 智能问数 | 推荐问题、中文提问、阶段状态、DeepSeek 流式回答、自动挂载产物图表、失败降级与稳定错误码 |
 | 洞察报告 | 结论、口径、证据状态与限制说明、报告内追问、图表联动、Markdown / CSV 导出 |
 | 经营诊断 | 意图解析、类型化配方、贡献分解、可能原因排序、不变量验证、一句话问诊断、CSV / 报告导出 |
@@ -120,7 +120,11 @@ POST /datasources/{id}/semantic/compile   MQL -> SQL 与口径（只编译，不
 POST /datasources/{id}/semantic/query     MQL -> 只读结果 + SQL 审计号
 ```
 
-Shadow 观测与门禁报告见 [eval/README.md](eval/README.md)。当前 49 题回归：路由精确率 100%、召回率 100%、回退准确率 100%、槽位准确率 100%、编译成功率 100%；这是规则回归集，真实流量仍需 `shadow` 观察。
+Shadow 观测与门禁报告见 [eval/README.md](eval/README.md)。当前 49 题回归：路由精确率 100%、召回率 100%、回退准确率 100%、槽位准确率 100%、编译成功率 100%；另有 8 条真实运行 shadow 观测（4 命中 / 4 回退 / 0 误路由）。这是规则回归集，真实流量仍需 `shadow` 观察。
+
+### P1-1 分支会话（已实施）
+
+`POST /sessions/{id}/branch` 从已完成的 Run 复制消息与证据，创建独立分支会话；源会话保持不变，新会话可继续追问。侧栏历史会话行新增分支按钮，默认从最近一次分析创建分支。迁移 `0035_session_branches` 记录 `parent_session_id` 与 `branched_from_run_id`。
 
 当前目录包含示例销售订单、UCI 银行营销、UCI 在线商店三套认证目录；默认 `shadow`，不改变生产行为。
 
@@ -183,7 +187,7 @@ apps/api                 FastAPI 主服务（application / runtime / server）
 packages/agent_runtime   受控分析 Agent（状态机、合同、校验、上下文预算）
 packages/data_gateway    SQL 只读网关与连接器
 packages/contracts       跨层数据契约与 Run 事件
-packages/metadata        SQLAlchemy 模型与仓储（20 张表、34 个迁移）
+packages/metadata        SQLAlchemy 模型与仓储（20 张表、35 个迁移）
 services/datalink        语义图谱服务（REST + MCP）
 data/demo                906 条演示订单与汇总
 data/public              两套 UCI 真实企业数据（银行营销 / 在线商店）
@@ -286,7 +290,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **856 项通过**（含 28 项统一语义内核测试），前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **858 项通过**（含 28 项统一语义内核测试 + 2 项分支会话测试），前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 
@@ -323,5 +327,5 @@ npm run build
 
 ## 版本
 
-V2.1-National · 2026-12-08 · 国赛开发版（统一语义内核 + Context Pack + 49 题评测门禁；生产环境未同步）
+V2.2-National · 2026-12-08 · 国赛开发版（统一语义内核 + Context Pack + 49 题评测门禁 + 分支会话；生产环境未同步）
 

@@ -13,13 +13,13 @@ function resetTheme(): void {
 describe("theme preference", () => {
   afterEach(resetTheme);
 
-  it("defaults to dark when storage is empty", () => {
-    expect(readStoredTheme()).toBe("dark");
+  it("defaults to light when storage is empty", () => {
+    expect(readStoredTheme()).toBe("light");
   });
 
   it("rejects invalid stored values", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "system");
-    expect(readStoredTheme()).toBe("dark");
+    expect(readStoredTheme()).toBe("light");
   });
 
   it("reads a stored light preference", () => {

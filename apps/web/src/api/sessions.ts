@@ -7,6 +7,7 @@ import type {
   RunCreate,
   RunCreateAccepted,
   Session,
+  SessionBranchRequest,
   SessionCreate,
   SessionUpdate,
 } from "./types";
@@ -33,6 +34,16 @@ export function listSessions(
 
 export function createSession(payload: SessionCreate): Promise<Session> {
   return requestJson<Session>("/sessions", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function branchSession(
+  sessionId: string,
+  payload: SessionBranchRequest,
+): Promise<Session> {
+  return requestJson<Session>(`/sessions/${encodeURIComponent(sessionId)}/branch`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function getSession(sessionId: string): Promise<Session> {

@@ -4,8 +4,14 @@ from typing import TYPE_CHECKING
 
 from contracts.api import Page, PageResult
 from contracts.errors import AppError, ErrorCode
-from contracts.sessions import MessageRead, SessionCreate, SessionRead, SessionUpdate
-from contracts.status import DataSourceStatus
+from contracts.sessions import (
+    MessageRead,
+    SessionBranchRequest,
+    SessionCreate,
+    SessionRead,
+    SessionUpdate,
+)
+from contracts.status import DataSourceStatus, MessageRole
 from metadata.models import MessageModel, SessionModel
 from metadata.repositories import (
     ArtifactCleanupTaskRepository,
@@ -30,6 +36,8 @@ def to_session_read(model: SessionModel) -> SessionRead:
         id=model.id,
         title=model.title,
         selected_datasource_id=model.selected_datasource_id,
+        parent_session_id=model.parent_session_id,
+        branched_from_run_id=model.branched_from_run_id,
         created_at=model.created_at,
         updated_at=model.updated_at,
         last_message_at=model.last_message_at,
@@ -83,6 +91,57 @@ class SessionService:
         await self._validate_datasource_binding(payload.selected_datasource_id)
         model = await self.repository.create(payload, enterprise_id=self.enterprise_id)
         return to_session_read(model)
+
+    async def branch(
+        self,
+        session_id: str,
+        payload: SessionBranchRequest,
+    ) -> SessionRead:
+        """从源会话的已完成 Run 复制上下文，创建一个独立分支会话。"""
+
+        source = await self._get_model(session_id)
+        run = await RunRepository(self.repository.db).get(payload.from_run_id)
+        if run is None or run.session_id != source.id:
+            raise AppError(
+                ErrorCode.RUN_NOT_FOUND,
+                "源 Run 不存在或不属于当前会话",
+                status_code=404,
+            )
+        if run.assistant_message_id is None:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                "只能从已完成的 Run 创建分支",
+                status_code=409,
+            )
+        assistant = await MessageRepository(self.repository.db).get(run.assistant_message_id)
+        if assistant is None:
+            raise AppError(ErrorCode.RUN_NOT_FOUND, "源 Run 的答案消息不存在", status_code=404)
+        messages = await MessageRepository(self.repository.db).list_through_position(
+            source.id,
+            position=assistant.position,
+        )
+        title = (payload.title or f"{source.title} · 分支")[:200]
+        branch = await self.repository.create(
+            SessionCreate(title=title, selected_datasource_id=source.selected_datasource_id),
+            enterprise_id=self.enterprise_id,
+        )
+        branch.parent_session_id = source.id
+        branch.branched_from_run_id = run.id
+        for index, message in enumerate(messages, start=1):
+            await MessageRepository(self.repository.db).create(
+                session_id=branch.id,
+                role=MessageRole(message.role),
+                content_text=message.content_text,
+                datasource_id=message.datasource_id,
+                run_id=message.run_id,
+                answer_evidence_refs=message.answer_evidence_refs_json,
+                answer_evidence_snapshot=message.answer_evidence_snapshot_json,
+                position=index,
+            )
+        if messages:
+            branch.last_message_at = messages[-1].created_at
+        await self.repository.db.flush()
+        return to_session_read(branch)
 
     async def list(self, page: Page, *, q: str | None = None) -> PageResult[SessionRead]:
         """分页返回当前企业的会话摘要，排序与持久层保持一致。"""

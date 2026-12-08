@@ -2,15 +2,16 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
-  ArrowUpRight, Check, ChevronDown, Database, Ghost, ImagePlus, LoaderCircle, MessageSquareText,
-  Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Send, Settings2, ShieldCheck, Sparkles, SquarePen,
-  Stethoscope, Sun, Trash2,
+  ArrowUpRight, Check, ChevronDown, Database, Ghost, GitBranch, ImagePlus, LoaderCircle,
+  MessageSquareText, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Send, Settings2,
+  ShieldCheck, Sparkles, SquarePen, Stethoscope, Sun, Trash2,
 } from "@lucide/vue";
 
 import AskAmbientBackdrop from "@/components/AskAmbientBackdrop.vue";
 import AskAnswerChart from "@/components/AskAnswerChart.vue";
 import AskIntroOverlay from "@/components/AskIntroOverlay.vue";
 import RichMarkdown from "@/components/RichMarkdown.vue";
+import { listSessionRuns } from "@/api/sessions";
 import type { DataSource } from "@/api/types";
 import { readAskIntroConfig, prefersReducedMotion } from "@/lib/askIntro";
 import { useTheme } from "@/lib/theme";
@@ -67,6 +68,7 @@ const wallpaperError = ref<string | null>(null);
 const wallpaperInput = ref<HTMLInputElement | null>(null);
 const WALLPAPER_MAX_BYTES = 80 * 1024 * 1024;
 const deletingSessionId = ref<string | null>(null);
+const branchingSessionId = ref<string | null>(null);
 const confirmingSessionId = ref<string | null>(null);
 let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null;
 const feedback = ref("");
@@ -266,6 +268,30 @@ function requestDeleteSession(sessionId: string): void {
     confirmingSessionId.value = null;
     confirmDeleteTimer = null;
   }, 3000);
+}
+
+async function branchSessionFromHistory(sessionId: string): Promise<void> {
+  if (branchingSessionId.value !== null || deletingSessionId.value !== null) return;
+  branchingSessionId.value = sessionId;
+  actionError.value = null;
+  try {
+    const page = await listSessionRuns(sessionId, 1, 1);
+    const run = page.items[0];
+    if (!run) {
+      notify("该会话还没有可分支的分析");
+      return;
+    }
+    await sessions.branch(sessionId, run.id);
+    const datasourceId = sessions.currentSession?.selected_datasource_id ?? null;
+    if (datasourceId !== null) selectedWorkspaceId.value = datasourceId;
+    notify("已创建分支会话");
+    await nextTick();
+    scrollToEnd();
+  } catch (caught) {
+    actionError.value = caught instanceof Error ? caught.message : "创建分支失败，请稍后重试。";
+  } finally {
+    branchingSessionId.value = null;
+  }
 }
 
 async function deleteSession(sessionId: string): Promise<void> {
@@ -547,6 +573,20 @@ onBeforeUnmount(() => {
           <span class="ss-copy">
             <strong>{{ item.title }}</strong>
             <small>{{ sessionTime(item.last_message_at ?? item.updated_at) }}</small>
+          </span>
+          <span
+            class="ss-branch"
+            :class="{ busy: branchingSessionId === item.id }"
+            role="button"
+            tabindex="0"
+            title="从最近一次分析创建分支"
+            aria-label="创建分支会话"
+            @click.stop="branchSessionFromHistory(item.id)"
+            @keydown.enter.stop.prevent="branchSessionFromHistory(item.id)"
+            @keydown.space.stop.prevent="branchSessionFromHistory(item.id)"
+          >
+            <LoaderCircle v-if="branchingSessionId === item.id" :size="12" class="ss-spin" />
+            <GitBranch v-else :size="12" />
           </span>
           <span
             class="ss-del"
@@ -1061,6 +1101,23 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 .ss-del.busy { opacity: 1; }
+.ss-branch {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  color: #98a2b3;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.ask-session:hover .ss-branch,
+.ask-session.active .ss-branch,
+.ss-branch:focus-visible { opacity: 1; }
+.ss-branch:hover { background: rgba(77, 94, 216, 0.12); color: #4d5ed8; }
+.ss-branch.busy { opacity: 1; }
 .ss-spin { animation: ask-spin 0.9s linear infinite; }
 .ask-session-empty { margin: 4px 8px 8px; color: var(--ask-muted); font-size: 11px; line-height: 1.5; }
 
@@ -1547,7 +1604,7 @@ onBeforeUnmount(() => {
   .ask-side-head { justify-content: center; margin: 18px 0 8px; }
   .ask-workspace { width: 44px; justify-content: center; padding: 8px 0; }
   .ask-session { width: 44px; justify-content: center; padding: 8px 0; }
-  .ask-session-empty, .ss-del { display: none; }
+  .ask-session-empty, .ss-del, .ss-branch { display: none; }
   .ask-session-list { align-items: center; }
   .ask-side-link { width: 44px; justify-content: center; padding: 9px 0; }
   .ask-user { padding: 8px 0; }
@@ -1620,6 +1677,8 @@ onBeforeUnmount(() => {
 .ask-studio.is-dark .ss-icon { color: #8b95a5; }
 .ask-studio.is-dark .ask-session.active .ss-icon { color: #aab4ff; }
 .ask-studio.is-dark .ss-del { color: #8b95a5; }
+.ask-studio.is-dark .ss-branch { color: #8b95a5; }
+.ask-studio.is-dark .ss-branch:hover { background: rgba(126, 146, 255, 0.16); color: #aab6ff; }
 .ask-studio.is-dark .ss-del:hover { background: rgba(240, 138, 147, 0.16); color: #f08a93; }
 .ask-studio.is-dark .ss-del.confirming { background: rgba(240, 138, 147, 0.2); color: #f08a93; }
 .ask-studio.is-dark .ws-check { color: #aab4ff; }

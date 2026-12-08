@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 
 import {
+  branchSession,
   createRun,
   createSession,
   deleteSession,
@@ -88,6 +89,12 @@ export const useSessionStore = defineStore("session", () => {
     return session;
   }
 
+  async function branch(sourceSessionId: string, fromRunId: string): Promise<Session> {
+    const session = await branchSession(sourceSessionId, { from_run_id: fromRunId });
+    await select(session.id);
+    return session;
+  }
+
   async function rename(title: string): Promise<void> {
     if (currentSession.value === null) return;
     const session = await updateSession(currentSession.value.id, { title });
@@ -167,6 +174,7 @@ export const useSessionStore = defineStore("session", () => {
     load,
     select,
     create,
+    branch,
     rename,
     chooseDatasource,
     submitRun,

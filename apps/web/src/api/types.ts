@@ -31,6 +31,8 @@ export interface Session {
   id: string;
   title: string;
   selected_datasource_id: string | null;
+  parent_session_id?: string | null;
+  branched_from_run_id?: string | null;
   created_at: string;
   updated_at: string;
   last_message_at: string | null;
@@ -44,6 +46,11 @@ export interface SessionCreate {
 export interface SessionUpdate {
   title?: string | null;
   selected_datasource_id?: string | null;
+}
+
+export interface SessionBranchRequest {
+  from_run_id: string;
+  title?: string | null;
 }
 
 export interface Message {

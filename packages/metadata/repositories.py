@@ -1253,6 +1253,24 @@ class MessageRepository:
         )
         return list(result)
 
+    async def list_through_position(
+        self,
+        session_id: str,
+        *,
+        position: int,
+    ) -> list[MessageModel]:
+        """读取分支点之前的全部消息，供 Session 分支复制上下文。"""
+
+        result = await self.db.scalars(
+            select(MessageModel)
+            .where(
+                MessageModel.session_id == session_id,
+                MessageModel.position <= position,
+            )
+            .order_by(MessageModel.position.asc())
+        )
+        return list(result)
+
     async def list_for_session(
         self,
         session_id: str,

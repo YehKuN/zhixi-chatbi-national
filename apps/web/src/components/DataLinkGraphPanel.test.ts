@@ -519,6 +519,9 @@ describe("DataLinkGraphPanel", () => {
     await nextTick();
     await nextTick();
 
+    applyTheme("dark");
+    await nextTick();
+    await nextTick();
     const callsBefore = chart.setOption.mock.calls.length;
     applyTheme("light");
     await nextTick();

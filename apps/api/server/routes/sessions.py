@@ -5,7 +5,13 @@ from typing import Annotated
 from application.sessions import SessionService
 from contracts.api import ApiEnvelope, DeleteResult, Page, PageResult
 from contracts.runs import RunCreate, RunCreateAccepted, RunRead
-from contracts.sessions import MessageRead, SessionCreate, SessionRead, SessionUpdate
+from contracts.sessions import (
+    MessageRead,
+    SessionBranchRequest,
+    SessionCreate,
+    SessionRead,
+    SessionUpdate,
+)
 from fastapi import APIRouter, Depends, Query, Request
 from runtime.run_service import RunService
 
@@ -42,6 +48,22 @@ async def create_session(
     """创建一个新的会话。"""
 
     return success_response(request, await service.create(payload), status_code=201)
+
+
+@router.post(
+    "/{session_id}/branch",
+    status_code=201,
+    response_model=ApiEnvelope[SessionRead],
+)
+async def branch_session(
+    request: Request,
+    session_id: str,
+    payload: SessionBranchRequest,
+    service: SessionServiceDep,
+):
+    """从一个已完成的 Run 复制上下文，创建独立分支会话。"""
+
+    return success_response(request, await service.branch(session_id, payload), status_code=201)
 
 
 @router.get("/{session_id}", response_model=ApiEnvelope[SessionRead])

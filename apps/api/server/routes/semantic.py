@@ -9,6 +9,8 @@ from contracts.api import ApiEnvelope
 from contracts.errors import AppError
 from contracts.semantic import (
     CompiledSemanticQuery,
+    ContextPack,
+    ContextPackRequest,
     SemanticCatalogRead,
     SemanticCompileRequest,
     SemanticParseResult,
@@ -44,6 +46,31 @@ async def get_semantic_catalog(
 
     try:
         return success_response(request, await service.catalog(datasource_id))
+    except SemanticError as exc:
+        raise _app_error(exc) from exc
+
+
+@router.post(
+    "/datasources/{datasource_id}/semantic/context",
+    response_model=ApiEnvelope[ContextPack],
+)
+async def build_semantic_context(
+    request: Request,
+    datasource_id: str,
+    payload: ContextPackRequest,
+    service: SemanticServiceDep,
+):
+    """构建受控 Context Pack，返回来源、排序、预算与覆盖检查。"""
+
+    try:
+        return success_response(
+            request,
+            await service.context(
+                datasource_id,
+                payload.question,
+                max_tokens=payload.max_tokens,
+            ),
+        )
     except SemanticError as exc:
         raise _app_error(exc) from exc
 

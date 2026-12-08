@@ -1,0 +1,977 @@
+{
+  "total": 49,
+  "expected_route": 34,
+  "expected_fallback": 15,
+  "routed": 34,
+  "true_positive": 34,
+  "false_positive": 0,
+  "false_negative": 0,
+  "true_negative": 15,
+  "route_precision": 1.0,
+  "route_recall": 1.0,
+  "fallback_accuracy": 1.0,
+  "accuracy": 1.0,
+  "compile_success_rate": 1.0,
+  "slot_accuracy": 1.0,
+  "false_positives": [],
+  "false_negatives": [],
+  "slot_mismatches": [],
+  "cases": [
+    {
+      "case_id": "sales_rank_region",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月各区域销售额排名",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.99,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "region"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 10,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=region; time=2026-10; dimension=region; ranked"
+    },
+    {
+      "case_id": "sales_gross_margin_channel",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月毛利率按渠道",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "gross_margin"
+      ],
+      "predicted_dimensions": [
+        "channel"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=gross_margin; dimensions=channel; time=2026-10; dimension=channel"
+    },
+    {
+      "case_id": "sales_mom",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额环比",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "mom",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; time=2026-10"
+    },
+    {
+      "case_id": "sales_region_filter",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月区域为华东的销售额",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": "region",
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; time=2026-10"
+    },
+    {
+      "case_id": "sales_order_count_month",
+      "catalog": "chatbi_sales",
+      "question": "本月订单量",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "order_count"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=order_count; time=本月"
+    },
+    {
+      "case_id": "sales_aov_trend",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月客单价趋势",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "avg_order_value"
+      ],
+      "predicted_dimensions": [
+        "month"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=avg_order_value; dimensions=month; time=2026-10; trend=month"
+    },
+    {
+      "case_id": "sales_customer_count_region",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月各区域客户数",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "customer_count"
+      ],
+      "predicted_dimensions": [
+        "region"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=customer_count; dimensions=region; time=2026-10; dimension=region"
+    },
+    {
+      "case_id": "sales_why_down",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额为什么下降",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "sales_report",
+      "catalog": "chatbi_sales",
+      "question": "帮我生成一份2026年10月经营分析报告",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "sales_unknown_metric",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月库存周转率是多少",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "未命中认证指标"
+    },
+    {
+      "case_id": "sales_forecast",
+      "catalog": "chatbi_sales",
+      "question": "预测下个月销售额",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "sales_multi_month",
+      "catalog": "chatbi_sales",
+      "question": "对比5月和11月的销售额",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "多期对比需要 Agent 或诊断引擎，语义快路径暂不处理"
+    },
+    {
+      "case_id": "sales_cross_analysis",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月按城市和渠道交叉分析销售额并给出建议",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "sales_top5_city",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额最高的前5个城市",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.99,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "city"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 5,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=city; time=2026-10; dimension=city; ranked"
+    },
+    {
+      "case_id": "sales_gross_profit_product",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月各产品毛利",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "gross_profit"
+      ],
+      "predicted_dimensions": [
+        "product"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=gross_profit; dimensions=product; time=2026-10; dimension=product"
+    },
+    {
+      "case_id": "sales_payment_status",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月按回款状态看销售额",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "payment_status"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=payment_status; time=2026-10; dimension=payment_status"
+    },
+    {
+      "case_id": "sales_segment_aov",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月各客户分层客单价",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "avg_order_value"
+      ],
+      "predicted_dimensions": [
+        "customer_segment"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=avg_order_value; dimensions=customer_segment; time=2026-10; dimension=customer_segment"
+    },
+    {
+      "case_id": "sales_this_year",
+      "catalog": "chatbi_sales",
+      "question": "今年销售额",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; time=2026"
+    },
+    {
+      "case_id": "sales_last_month",
+      "catalog": "chatbi_sales",
+      "question": "上月毛利",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "gross_profit"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=gross_profit; time=上月"
+    },
+    {
+      "case_id": "sales_no_metric",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月各区域表现怎么样",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "未命中认证指标"
+    },
+    {
+      "case_id": "bank_subscription_job",
+      "catalog": "bank_marketing",
+      "question": "5月各职业订阅转化率",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "subscription_rate"
+      ],
+      "predicted_dimensions": [
+        "job"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=subscription_rate; dimensions=job; time=5月; dimension=job"
+    },
+    {
+      "case_id": "bank_subscription_mom",
+      "catalog": "bank_marketing",
+      "question": "5月订阅转化率环比",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "subscription_rate"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "mom",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=subscription_rate; time=5月"
+    },
+    {
+      "case_id": "bank_subscribed_education",
+      "catalog": "bank_marketing",
+      "question": "5月各教育程度订阅客户数",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "subscribed_count"
+      ],
+      "predicted_dimensions": [
+        "education"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=subscribed_count; dimensions=education; time=5月; dimension=education"
+    },
+    {
+      "case_id": "bank_balance_marital",
+      "catalog": "bank_marketing",
+      "question": "5月各婚姻状况平均余额",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "avg_balance"
+      ],
+      "predicted_dimensions": [
+        "marital"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=avg_balance; dimensions=marital; time=5月; dimension=marital"
+    },
+    {
+      "case_id": "bank_lead_contact",
+      "catalog": "bank_marketing",
+      "question": "5月各联系方式触达客户数",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "lead_count"
+      ],
+      "predicted_dimensions": [
+        "contact"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=lead_count; dimensions=contact; time=5月; dimension=contact"
+    },
+    {
+      "case_id": "bank_subscription_why_down",
+      "catalog": "bank_marketing",
+      "question": "5月订阅转化率为什么下降",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "bank_subscription_forecast",
+      "catalog": "bank_marketing",
+      "question": "预测6月订阅转化率",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "bank_unknown_metric",
+      "catalog": "bank_marketing",
+      "question": "5月贷款违约率是多少",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "未命中认证指标"
+    },
+    {
+      "case_id": "bank_single_value",
+      "catalog": "bank_marketing",
+      "question": "5月订阅转化率",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "subscription_rate"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=subscription_rate; time=5月"
+    },
+    {
+      "case_id": "bank_top_job",
+      "catalog": "bank_marketing",
+      "question": "5月订阅转化率最高的前3个职业",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.99,
+      "predicted_metrics": [
+        "subscription_rate"
+      ],
+      "predicted_dimensions": [
+        "job"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 3,
+      "slot_ok": true,
+      "reason": "metric=subscription_rate; dimensions=job; time=5月; dimension=job; ranked"
+    },
+    {
+      "case_id": "online_conversion_traffic",
+      "catalog": "online_shoppers",
+      "question": "6月各流量类型购买转化率",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "conversion_rate"
+      ],
+      "predicted_dimensions": [
+        "traffic_type"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=conversion_rate; dimensions=traffic_type; time=6月; dimension=traffic_type"
+    },
+    {
+      "case_id": "online_conversion_weekend",
+      "catalog": "online_shoppers",
+      "question": "6月按周末看购买转化率",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "conversion_rate"
+      ],
+      "predicted_dimensions": [
+        "weekend_flag"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=conversion_rate; dimensions=weekend_flag; time=6月; dimension=weekend_flag"
+    },
+    {
+      "case_id": "online_session_visitor",
+      "catalog": "online_shoppers",
+      "question": "6月各访客类型会话数",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "session_count"
+      ],
+      "predicted_dimensions": [
+        "visitor_type"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=session_count; dimensions=visitor_type; time=6月; dimension=visitor_type"
+    },
+    {
+      "case_id": "online_purchase_region",
+      "catalog": "online_shoppers",
+      "question": "6月各区域购买会话数",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "purchase_count"
+      ],
+      "predicted_dimensions": [
+        "region"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=purchase_count; dimensions=region; time=6月; dimension=region"
+    },
+    {
+      "case_id": "online_bounce_browser",
+      "catalog": "online_shoppers",
+      "question": "6月各浏览器平均跳出率",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "avg_bounce_rate"
+      ],
+      "predicted_dimensions": [
+        "browser"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=avg_bounce_rate; dimensions=browser; time=6月; dimension=browser"
+    },
+    {
+      "case_id": "online_conversion_why_down",
+      "catalog": "online_shoppers",
+      "question": "6月购买转化率为什么下降",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "诊断或报告类问题交给 Agent/诊断引擎"
+    },
+    {
+      "case_id": "online_conversion_multi_month",
+      "catalog": "online_shoppers",
+      "question": "对比5月和6月的购买转化率",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "多期对比需要 Agent 或诊断引擎，语义快路径暂不处理"
+    },
+    {
+      "case_id": "online_unknown_metric",
+      "catalog": "online_shoppers",
+      "question": "6月客单价是多少",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "未命中认证指标"
+    },
+    {
+      "case_id": "online_page_value_visitor",
+      "catalog": "online_shoppers",
+      "question": "6月各访客类型平均页面价值",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "avg_page_value"
+      ],
+      "predicted_dimensions": [
+        "visitor_type"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=avg_page_value; dimensions=visitor_type; time=6月; dimension=visitor_type"
+    },
+    {
+      "case_id": "online_top_traffic",
+      "catalog": "online_shoppers",
+      "question": "6月购买转化率最高的前3个流量类型",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.99,
+      "predicted_metrics": [
+        "conversion_rate"
+      ],
+      "predicted_dimensions": [
+        "traffic_type"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 3,
+      "slot_ok": true,
+      "reason": "metric=conversion_rate; dimensions=traffic_type; time=6月; dimension=traffic_type; ranked"
+    },
+    {
+      "case_id": "sales_cross_dim",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额按区域和渠道拆分",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "region",
+        "channel"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=region,channel; time=2026-10; dimension=region; dimension=channel"
+    },
+    {
+      "case_id": "sales_which_region",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额最高的是哪个区域",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.99,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "region"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 10,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=region; time=2026-10; dimension=region; ranked"
+    },
+    {
+      "case_id": "sales_both_comparison",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额环比和同比",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "同时要求环比与同比，语义快路径暂不处理"
+    },
+    {
+      "case_id": "sales_top10_region",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额按区域排名前10",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.99,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "region"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 10,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=region; time=2026-10; dimension=region; ranked"
+    },
+    {
+      "case_id": "sales_yoy",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月销售额同比",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [],
+      "predicted_comparison": "yoy",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; time=2026-10"
+    },
+    {
+      "case_id": "bank_cross_dim",
+      "catalog": "bank_marketing",
+      "question": "5月订阅转化率按职业和联系方式",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "subscription_rate"
+      ],
+      "predicted_dimensions": [
+        "job",
+        "contact"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=subscription_rate; dimensions=job,contact; time=5月; dimension=job; dimension=contact"
+    },
+    {
+      "case_id": "online_cross_dim",
+      "catalog": "online_shoppers",
+      "question": "6月购买转化率按流量类型和访客类型",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.95,
+      "predicted_metrics": [
+        "conversion_rate"
+      ],
+      "predicted_dimensions": [
+        "traffic_type",
+        "visitor_type"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=conversion_rate; dimensions=traffic_type,visitor_type; time=6月; dimension=traffic_type; dimension=visitor_type"
+    },
+    {
+      "case_id": "sales_no_time",
+      "catalog": "chatbi_sales",
+      "question": "各区域销售额",
+      "expected": "route",
+      "predicted": "route",
+      "matched": true,
+      "compiled": true,
+      "confidence": 0.85,
+      "predicted_metrics": [
+        "sales_amount"
+      ],
+      "predicted_dimensions": [
+        "region"
+      ],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": 100,
+      "slot_ok": true,
+      "reason": "metric=sales_amount; dimensions=region; dimension=region"
+    },
+    {
+      "case_id": "sales_unknown_dimension",
+      "catalog": "chatbi_sales",
+      "question": "2026年10月按门店销售额",
+      "expected": "fallback",
+      "predicted": "fallback",
+      "matched": false,
+      "compiled": false,
+      "confidence": 0.0,
+      "predicted_metrics": [],
+      "predicted_dimensions": [],
+      "predicted_comparison": "none",
+      "predicted_filter": null,
+      "predicted_limit": null,
+      "slot_ok": false,
+      "reason": "未认证维度: 门店销售额"
+    }
+  ]
+}

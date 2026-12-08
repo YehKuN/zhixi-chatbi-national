@@ -106,16 +106,21 @@
 - **确定性编译**：`MQL → SQLGlot AST → 方言 SQL`，同一指标同一问题生成同一条只读 SQL。
 - **双路径回退**：命中认证指标走语义快路径；未命中或执行失败回退现有 Agent，不改变原有问数能力。
 - **证据与口径**：查询复用 Data Gateway 的只读、LIMIT、遮蔽与审计；答案附 SQL 审计号、指标口径与返回行数。
+- **Context Pack（P0-2）**：按认证指标卡、维度卡、join、Schema、术语与警告装配上下文，带 token 预算、覆盖检查与 trace；槽位不齐时回退 Agent，不静默猜。
+- **评测门禁（P0-3）**：49 题 Golden Set 覆盖三套目录与诊断、报告、预测、未知指标/维度、多期对比、交叉维度等边界；`pytest` 中断言路由精确率/召回率、回退准确率、槽位准确率与编译成功率。
 - **开关**：`SEMANTIC_ROUTER_MODE=shadow` 只记录候选、不改变答案；验收通过后改为 `on` 启用确定性快路径。
 
 新增接口：
 
 ```text
 GET  /datasources/{id}/semantic/catalog   当前数据源匹配的认证指标与维度
+POST /datasources/{id}/semantic/context   中文问题 -> Context Pack（来源/预算/覆盖/trace）
 POST /datasources/{id}/semantic/parse     中文问题 -> MQL（只解析，不执行）
 POST /datasources/{id}/semantic/compile   MQL -> SQL 与口径（只编译，不执行）
 POST /datasources/{id}/semantic/query     MQL -> 只读结果 + SQL 审计号
 ```
+
+Shadow 观测与门禁报告见 [eval/README.md](eval/README.md)。当前 49 题回归：路由精确率 100%、召回率 100%、回退准确率 100%、槽位准确率 100%、编译成功率 100%；这是规则回归集，真实流量仍需 `shadow` 观察。
 
 当前目录包含示例销售订单、UCI 银行营销、UCI 在线商店三套认证目录；默认 `shadow`，不改变生产行为。
 
@@ -281,7 +286,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **850 项通过**（含 22 项统一语义内核测试），前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **856 项通过**（含 28 项统一语义内核测试），前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 

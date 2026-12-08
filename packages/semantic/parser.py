@@ -55,6 +55,28 @@ def parse_question(
             confidence=0,
             reason="诊断或报告类问题交给 Agent/诊断引擎",
         )
+    if "最近" not in text and len(re.findall(r"(?<!\d)\d{1,2}月", text)) > 1:
+        return SemanticParseResult(
+            question=question,
+            matched=False,
+            confidence=0,
+            reason="多期对比需要 Agent 或诊断引擎，语义快路径暂不处理",
+        )
+    if "环比" in text and "同比" in text:
+        return SemanticParseResult(
+            question=question,
+            matched=False,
+            confidence=0,
+            reason="同时要求环比与同比，语义快路径暂不处理",
+        )
+    unknown_dimension = _unknown_dimension_phrase(text, catalog)
+    if unknown_dimension is not None:
+        return SemanticParseResult(
+            question=question,
+            matched=False,
+            confidence=0,
+            reason=f"未认证维度: {unknown_dimension}",
+        )
 
     metric_ids = _match_metrics(text, catalog)
     if not metric_ids:
@@ -113,6 +135,34 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", "", text.strip())
 
 
+def _unknown_dimension_phrase(text: str, catalog: SemanticCatalog) -> str | None:
+    """识别“按门店/各网点”这类未认证维度，避免静默退化成总值。"""
+
+    labels = sorted(
+        {
+            label
+            for dimension in catalog.dimensions
+            for label in [dimension.name, *dimension.synonyms]
+            if label
+        },
+        key=len,
+        reverse=True,
+    )
+    for match in re.finditer(r"(?:按|各|分|不同)([\u4e00-\u9fa5A-Za-z0-9_]{1,16})", text):
+        phrase = match.group(1)
+        for part in re.split(r"[和与、及]", phrase):
+            cleaned = re.sub(r"(拆分|分析|看|排名|排行|分布|维度|前\d+|top\d+)$", "", part)
+            cleaned = cleaned.strip()
+            if not cleaned:
+                continue
+            if any(cleaned.startswith(label) for label in labels):
+                continue
+            if cleaned in {"月", "季度", "年", "周", "日", "月份"}:
+                continue
+            return cleaned
+    return None
+
+
 def _match_metrics(text: str, catalog: SemanticCatalog) -> list[str]:
     candidates: list[tuple[str, str]] = []
     for metric in catalog.metrics:
@@ -166,6 +216,14 @@ def _match_dimensions(text: str, catalog: SemanticCatalog) -> tuple[list[str], s
                     f"{label}分布",
                     f"{label}排名",
                     f"{label}排行",
+                    f"个{label}",
+                    f"和{label}",
+                    f"与{label}",
+                    f"、{label}",
+                    f"及{label}",
+                    f"哪个{label}",
+                    f"哪些{label}",
+                    f"全部{label}",
                 )
             ):
                 matched.append(dimension.id)

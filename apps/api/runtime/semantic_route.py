@@ -24,6 +24,7 @@ from contracts.run_events import RunEventCreate, RunEventType
 from contracts.semantic import SemanticQueryRead
 from metadata.repositories import RunRepository
 from semantic.compiler import compile_semantic_query
+from semantic.context import build_context_pack
 from semantic.errors import SemanticError
 from semantic.formatter import format_semantic_answer
 from semantic.loader import get_catalog_registry
@@ -67,6 +68,22 @@ async def try_semantic_route(
             dialect=schema.dialect,
             schema=schema,
         )
+        context_pack = build_context_pack(
+            context.question,
+            catalog,
+            parsed=parsed,
+            schema=schema,
+        )
+        if not context_pack.coverage.ready:
+            logger.info(
+                "Semantic route blocked by context coverage",
+                extra={
+                    "run_id": context.run_id,
+                    "missing_slots": context_pack.coverage.missing_slots,
+                    "context_tokens": context_pack.budget.used_tokens,
+                },
+            )
+            return None
     except SemanticError as exc:
         logger.info(
             "Semantic route skipped",
@@ -87,6 +104,9 @@ async def try_semantic_route(
                 "confidence": parsed.confidence,
                 "metrics": parsed.matched_metric_ids,
                 "dimensions": parsed.matched_dimension_ids,
+                "context_items": len(context_pack.items),
+                "context_tokens": context_pack.budget.used_tokens,
+                "context_ready": context_pack.coverage.ready,
             },
         )
         return None

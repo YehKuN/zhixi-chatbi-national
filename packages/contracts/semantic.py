@@ -281,6 +281,58 @@ class SemanticQueryRequest(SemanticModel):
     max_rows: int | None = Field(default=None, ge=1, le=500)
 
 
+class ContextItem(SemanticModel):
+    """Context Pack 中的一条受控上下文。"""
+
+    id: str = Field(min_length=1, max_length=160)
+    kind: Literal["metric", "dimension", "join", "schema", "glossary", "evidence", "warning"]
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=4_000)
+    authority: Literal["certified", "curated", "inferred"]
+    score: float = Field(ge=0, le=1)
+    token_estimate: int = Field(ge=0)
+    source: str = Field(default="semantic_catalog", max_length=200)
+
+
+class ContextBudget(SemanticModel):
+    """Context Pack 的 token 预算与裁剪结果。"""
+
+    max_tokens: int = Field(ge=128, le=100_000)
+    used_tokens: int = Field(ge=0)
+    dropped_items: int = Field(default=0, ge=0)
+    trimmed: bool = False
+
+
+class ContextCoverage(SemanticModel):
+    """路由前的槽位覆盖检查。"""
+
+    required_slots: list[str] = Field(default_factory=list)
+    resolved_slots: list[str] = Field(default_factory=list)
+    missing_slots: list[str] = Field(default_factory=list)
+    ready: bool
+
+
+class ContextPack(SemanticModel):
+    """一次语义问数的受控上下文快照。"""
+
+    question: str = Field(min_length=1, max_length=10_000)
+    catalog_id: SemanticId
+    catalog_version: int
+    slots: dict[str, str] = Field(default_factory=dict)
+    items: list[ContextItem] = Field(default_factory=list)
+    budget: ContextBudget
+    coverage: ContextCoverage
+    trace: list[str] = Field(default_factory=list, max_length=100)
+    warnings: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ContextPackRequest(SemanticModel):
+    """构建 Context Pack 的请求。"""
+
+    question: str = Field(min_length=1, max_length=10_000)
+    max_tokens: int = Field(default=6_000, ge=128, le=100_000)
+
+
 class SemanticCatalogRead(SemanticModel):
     """数据源当前匹配到的语义目录摘要。"""
 

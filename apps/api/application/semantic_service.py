@@ -5,6 +5,7 @@ from __future__ import annotations
 from contracts.datasources import DataSourceRead
 from contracts.semantic import (
     CompiledSemanticQuery,
+    ContextPack,
     DimensionExplanation,
     MetricExplanation,
     MQLQuery,
@@ -15,6 +16,7 @@ from contracts.semantic import (
 )
 from data_gateway.types import QueryCancelToken
 from semantic.compiler import compile_semantic_query
+from semantic.context import build_context_pack
 from semantic.errors import SemanticCatalogNotFound, SemanticError
 from semantic.formatter import format_semantic_answer
 from semantic.loader import SemanticCatalogRegistry
@@ -67,6 +69,25 @@ class SemanticService:
                 )
                 for item in catalog.dimensions
             ],
+        )
+
+    async def context(
+        self,
+        datasource_id: str,
+        question: str,
+        *,
+        max_tokens: int = 6_000,
+    ) -> ContextPack:
+        """构建 Context Pack；只读目录与 Schema，不执行查询。"""
+
+        source, catalog = await self._resolve(datasource_id)
+        parsed = parse_question(question, catalog)
+        return build_context_pack(
+            question,
+            catalog,
+            parsed=parsed,
+            schema=source.schema_summary,
+            max_tokens=max_tokens,
         )
 
     async def parse(self, datasource_id: str, question: str) -> SemanticParseResult:

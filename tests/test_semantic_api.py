@@ -58,6 +58,23 @@ def test_semantic_catalog_compile_and_query(client) -> None:
     assert result["catalog_id"] == "chatbi_sales"
 
 
+def test_semantic_context_pack_api(client) -> None:
+    datasource_id = _ready(client)
+
+    pack = unwrap(
+        client.post(
+            f"/datasources/{datasource_id}/semantic/context",
+            json={"question": "2026年10月各区域销售额排名", "max_tokens": 6000},
+        )
+    )
+
+    assert pack["catalog_id"] == "chatbi_sales"
+    assert pack["coverage"]["ready"] is True
+    assert "metric" in pack["coverage"]["resolved_slots"]
+    assert any(item["id"] == "metric:sales_amount" for item in pack["items"])
+    assert pack["budget"]["used_tokens"] <= 6000
+
+
 def test_semantic_parse_falls_back_for_diagnostic_question(client) -> None:
     datasource_id = _ready(client)
 

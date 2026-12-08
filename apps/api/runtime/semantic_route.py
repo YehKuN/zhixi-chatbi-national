@@ -57,11 +57,30 @@ async def try_semantic_route(
     registry = get_catalog_registry(str(settings.semantic_catalog_root.resolve()))
     try:
         catalog = registry.match(schema)
-        parsed = parse_question(context.question, catalog)
-        if not parsed.matched or parsed.query is None:
-            return None
-        if parsed.confidence < settings.semantic_router_min_confidence:
-            return None
+    except SemanticError as exc:
+        logger.info(
+            "Semantic route skipped run_id=%s code=%s reason=%s",
+            context.run_id,
+            exc.code,
+            exc.message,
+        )
+        return None
+    parsed = parse_question(context.question, catalog)
+    if not parsed.matched or parsed.query is None:
+        logger.info(
+            "Semantic route skipped run_id=%s reason=%s",
+            context.run_id,
+            parsed.reason or "not_matched",
+        )
+        return None
+    if parsed.confidence < settings.semantic_router_min_confidence:
+        logger.info(
+            "Semantic route skipped run_id=%s reason=low_confidence confidence=%.3f",
+            context.run_id,
+            parsed.confidence,
+        )
+        return None
+    try:
         compiled = compile_semantic_query(
             catalog,
             parsed.query,
@@ -76,38 +95,33 @@ async def try_semantic_route(
         )
         if not context_pack.coverage.ready:
             logger.info(
-                "Semantic route blocked by context coverage",
-                extra={
-                    "run_id": context.run_id,
-                    "missing_slots": context_pack.coverage.missing_slots,
-                    "context_tokens": context_pack.budget.used_tokens,
-                },
+                "Semantic route blocked run_id=%s missing=%s tokens=%s",
+                context.run_id,
+                ",".join(context_pack.coverage.missing_slots),
+                context_pack.budget.used_tokens,
             )
             return None
     except SemanticError as exc:
         logger.info(
-            "Semantic route skipped",
-            extra={
-                "run_id": context.run_id,
-                "error_code": exc.code,
-                "reason": exc.message,
-            },
+            "Semantic route skipped run_id=%s code=%s reason=%s",
+            context.run_id,
+            exc.code,
+            exc.message,
         )
         return None
 
     if settings.semantic_router_mode == "shadow":
         logger.info(
-            "Semantic route candidate",
-            extra={
-                "run_id": context.run_id,
-                "catalog_id": catalog.id,
-                "confidence": parsed.confidence,
-                "metrics": parsed.matched_metric_ids,
-                "dimensions": parsed.matched_dimension_ids,
-                "context_items": len(context_pack.items),
-                "context_tokens": context_pack.budget.used_tokens,
-                "context_ready": context_pack.coverage.ready,
-            },
+            "Semantic route candidate run_id=%s catalog=%s confidence=%.3f "
+            "metrics=%s dimensions=%s context_items=%s context_tokens=%s context_ready=%s",
+            context.run_id,
+            catalog.id,
+            parsed.confidence,
+            ",".join(parsed.matched_metric_ids),
+            ",".join(parsed.matched_dimension_ids),
+            len(context_pack.items),
+            context_pack.budget.used_tokens,
+            context_pack.coverage.ready,
         )
         return None
 
@@ -136,12 +150,10 @@ async def try_semantic_route(
     result = await gateway.execute_readonly(request, cancel)
     if isinstance(result, (SqlExecutionFailure, AgentFailure)):
         logger.info(
-            "Semantic route execution failed; falling back to agent",
-            extra={
-                "run_id": context.run_id,
-                "error_code": result.code.value,
-                "message": result.message,
-            },
+            "Semantic route execution failed run_id=%s code=%s message=%s",
+            context.run_id,
+            result.code.value,
+            result.message,
         )
         return None
     if not isinstance(result, SqlExecutionResult):

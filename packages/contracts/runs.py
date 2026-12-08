@@ -99,6 +99,16 @@ def project_tool_input_params(tool_name: str, value: object) -> ToolInputParams 
     return None
 
 
+class SelectedEvidence(BaseModel):
+    """用户显式选中的证据摘要；只传递安全摘要，不携带原始 SQL 或行数据。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=200)
+    summary: str = Field(min_length=1, max_length=1_000)
+
+
 class RunCreate(BaseModel):
     """创建一次分析 Run 的唯一请求体，不允许本次请求临时换数据源。"""
 
@@ -106,6 +116,7 @@ class RunCreate(BaseModel):
 
     question: str = Field(min_length=1, max_length=2000)
     idempotency_key: str = Field(min_length=1, max_length=120)
+    context_evidence: list[SelectedEvidence] = Field(default_factory=list, max_length=5)
 
 
 class RunCreateAccepted(BaseModel):

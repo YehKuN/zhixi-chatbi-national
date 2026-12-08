@@ -256,6 +256,7 @@ class RunRuntimeService:
                 description=context.datasource_description,
             ),
             schema=schema.schema_summary,
+            selected_evidence=context.context_evidence,
         )
 
         def validate_opening_plan(plan_draft: AnalysisPlanningDraft) -> AgentFailure | None:

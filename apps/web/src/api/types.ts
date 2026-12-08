@@ -91,9 +91,40 @@ export interface AnswerEvidenceSnapshot {
   invalid_numbers: number[];
 }
 
+export interface SelectedEvidence {
+  id: string;
+  label: string;
+  summary: string;
+}
+
 export interface RunCreate {
   question: string;
   idempotency_key: string;
+  context_evidence?: SelectedEvidence[];
+}
+
+export interface ReportCreate {
+  run_id: string;
+  title?: string;
+}
+
+export interface Report {
+  id: string;
+  session_id: string | null;
+  run_id: string | null;
+  datasource_id: string | null;
+  title: string;
+  content_md: string;
+  evidence: AnswerEvidenceSnapshot | null;
+  share_token: string;
+  created_at: string;
+}
+
+export interface SharedReport {
+  title: string;
+  content_md: string;
+  evidence: AnswerEvidenceSnapshot | null;
+  created_at: string;
 }
 
 export interface RunCreateAccepted {

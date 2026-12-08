@@ -6,7 +6,7 @@ import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, Bell, BrainCircuit,
   Check, ChevronDown, CircleHelp, Clock3, Database, Download, FileSpreadsheet, FileText, Layers,
   LayoutDashboard, Lightbulb, LogOut, MessageSquareText, Moon, MoreHorizontal, Plus, RefreshCw,
-  Send, Settings2, ShieldCheck, Sparkles, Stethoscope, Sun, TrendingUp, Upload, Wallet,
+  Send, Settings2, Share2, ShieldCheck, Sparkles, Stethoscope, Sun, TrendingUp, Upload, Wallet,
 } from "@lucide/vue";
 import { useRoute, useRouter } from "vue-router";
 import AskAnswerChart from "@/components/AskAnswerChart.vue";
@@ -20,9 +20,10 @@ import type {
   DiagnosisResult,
 } from "@/api/diagnosis";
 import { getDatasetOverview } from "@/api/datasources";
+import { createReport, listReports } from "@/api/reports";
 import { listRunArtifacts } from "@/api/runs";
 import { isSafeChartMime } from "@/lib/artifactContent";
-import type { DatasetOverview, Run, Scalar, TableData } from "@/api/types";
+import type { DatasetOverview, Report, Run, Scalar, TableData } from "@/api/types";
 import { downloadCsv, downloadText, rowsToCsv, safeFilename, todayStamp } from "@/lib/dataExport";
 import { buildReportChart, chartScore } from "@/lib/reportChart";
 import type { ReportChartPayload } from "@/lib/reportChart";
@@ -94,6 +95,9 @@ const reportChartPayload = ref<ReportChartPayload | null>(null);
 const reportChartImage = ref<string | null>(null);
 const reportChartLoading = ref(false);
 const reportChartNote = ref("完成一次真实分析后，会从查询结果自动生成图表");
+const savedReports = ref<Report[]>([]);
+const savedReportsLoading = ref(false);
+const savingReport = ref(false);
 const followupQuestion = ref("");
 const followupPending = ref(false);
 const followupError = ref<string | null>(null);
@@ -364,6 +368,9 @@ const reportRun = computed<Run | null>(() => {
   if (live?.status === "succeeded" && live.session_id === sessions.currentSession?.id) return live;
   return sessions.runs.find((run) => run.status === "succeeded") ?? null;
 });
+const currentReportSaved = computed(() =>
+  reportRun.value !== null && savedReports.value.some((item) => item.run_id === reportRun.value?.id),
+);
 const followupMessages = computed(() =>
   sessions.messages.filter((message) => message.content_text.trim()).slice(-6),
 );
@@ -519,6 +526,7 @@ function selectSection(section: Section) {
         container.scrollTop = 0;
       }
       if (section === "reports") {
+        void loadSavedReports();
         if (!reportAutoOpened && sessions.currentSession === null && reportRows.value.length > 0) {
           reportAutoOpened = true;
           await openReport(reportRows.value[0].id);
@@ -1420,6 +1428,47 @@ function exportDiagnosisCsv() {
   downloadCsv(`${safeFilename(result.datasource_name)}-经营诊断-${todayStamp()}.csv`, csv);
   notify("经营诊断数据已导出为 CSV");
 }
+async function loadSavedReports() {
+  savedReportsLoading.value = true;
+  try {
+    const page = await listReports(1, 20);
+    savedReports.value = page.items;
+  } catch {
+    // 报告列表加载失败不阻塞主视图，用户仍可保存当前报告。
+  } finally {
+    savedReportsLoading.value = false;
+  }
+}
+async function saveCurrentReport() {
+  const run = reportRun.value;
+  if (run === null) {
+    notify("请先在智能问数中完成一次分析，再保存报告", "warning");
+    return;
+  }
+  if (currentReportSaved.value) {
+    notify("这份报告已经保存过了", "info");
+    return;
+  }
+  savingReport.value = true;
+  try {
+    const report = await createReport(run.session_id, { run_id: run.id });
+    savedReports.value = [report, ...savedReports.value];
+    notify("报告已保存，可在下方复制分享链接", "success");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "保存报告失败", "warning");
+  } finally {
+    savingReport.value = false;
+  }
+}
+async function copyReportShareLink(report: Report) {
+  const url = new URL(`/share/reports/${report.share_token}`, window.location.origin).toString();
+  try {
+    await navigator.clipboard.writeText(url);
+    notify("分享链接已复制，打开后只展示报告快照", "success");
+  } catch {
+    notify("复制失败，请检查浏览器剪贴板权限", "warning");
+  }
+}
 async function openReport(sessionId: string) {
   await sessions.select(sessionId);
   const reply = [...sessions.messages].reverse().find((item) => item.role === "assistant");
@@ -1644,6 +1693,35 @@ onBeforeUnmount(() => {
         <template v-else-if="activeSection === 'reports'">
           <section class="page-heading module-heading"><div><div class="eyebrow"><i />REAL DATA · EVIDENCE READY</div><h1 class="serif-title">洞察报告 <span>一目了然</span>。</h1><p>每份分析都包含清晰口径、证据引用和可追溯的运行记录。</p></div><div class="heading-actions"><button class="outline-action interactive" type="button" @click="exportReportCsv"><FileSpreadsheet :size="14" />导出数据 CSV</button><button class="primary-action interactive" type="button" @click="downloadReport"><Download :size="14" />导出最新报告</button></div></section>
           <section class="panel report-hero"><div class="report-copy"><span class="report-label"><Sparkles :size="13" />真实数据简报 · {{ overview?.period_label ?? "等待数据源" }}</span><h2>{{ latestQuestion }}</h2><p>{{ aiConclusion }}</p><div class="report-meta"><span><Database :size="13" />{{ analysisSource }}</span><span><ShieldCheck :size="13" />指标由真实数据源即时聚合</span></div><button type="button" class="primary-action interactive" @click="downloadReport"><FileText :size="14" />导出完整报告</button></div><div class="report-art"><div class="report-chart-head"><span><BarChart3 :size="13" />分析图表</span><em>{{ reportChartImage ? reportChartNote : (reportChartPayload?.summary ?? "真实查询结果") }}</em></div><img v-if="reportChartImage" :src="reportChartImage" class="report-chart-image" alt="分析图表" /><div v-else-if="reportChartPayload" ref="reportChartHost" class="report-chart" role="img" :aria-label="reportChartPayload.summary" /><div v-else class="report-chart-empty"><BarChart3 :size="18" /><span>{{ reportChartLoading ? "正在从查询产物生成图表…" : reportChartNote }}</span></div><div class="report-chart-foot"><span>{{ reportChartImage ? reportChartNote : (reportChartPayload?.note ?? "图表由本次受控 SQL 查询结果生成") }}</span><button v-if="reportRun" type="button" class="interactive" @click="selectSection('query')">继续分析 <ArrowUpRight :size="12" /></button></div></div></section>
+          <section class="panel saved-reports">
+            <header class="panel-heading">
+              <div>
+                <div class="panel-kicker">SAVED REPORTS</div>
+                <h2>报告工作台</h2>
+              </div>
+              <div class="saved-actions">
+                <button class="outline-action interactive" type="button" :disabled="savedReportsLoading" @click="loadSavedReports">
+                  <RefreshCw :size="14" />{{ savedReportsLoading ? "加载中" : "刷新" }}
+                </button>
+                <button class="primary-action interactive" type="button" :disabled="!reportRun || savingReport || currentReportSaved" @click="saveCurrentReport">
+                  <FileText :size="14" />{{ savingReport ? "保存中…" : currentReportSaved ? "已保存" : "保存当前报告" }}
+                </button>
+              </div>
+            </header>
+            <div v-if="savedReports.length" class="saved-list">
+              <div v-for="item in savedReports" :key="item.id" class="saved-row">
+                <span class="saved-copy"><strong>{{ item.title }}</strong><small>{{ new Date(item.created_at).toLocaleString("zh-CN", { hour12: false }) }}</small></span>
+                <button class="outline-action interactive" type="button" @click="copyReportShareLink(item)">
+                  <Share2 :size="14" />复制分享链接
+                </button>
+              </div>
+            </div>
+            <div v-else class="data-empty saved-empty">
+              <FileText :size="20" />
+              <strong>还没有保存的报告</strong>
+              <span>完成一次真实分析后，点“保存当前报告”即可固化快照并生成只读分享链接。</span>
+            </div>
+          </section>
           <section class="panel followup-panel"><header class="panel-heading"><div><div class="panel-kicker">CONTEXT FOLLOW-UP</div><h2>继续追问这份报告</h2></div><span class="followup-context"><MessageSquareText :size="12" />{{ followupContext }}</span></header><div ref="followupThread" class="followup-thread"><div v-for="message in followupMessages" :key="message.id" class="followup-item" :class="message.role"><small>{{ message.role === "user" ? "你" : "智析" }}</small><div class="followup-body"><p>{{ message.content_text }}</p><AskAnswerChart v-if="message.id === followupChartMessageId && message.run_id" :run-id="message.run_id" @rendered="scrollFollowupToEnd" /></div></div><div v-if="followupPending" class="followup-item user"><small>你</small><p>{{ pendingFollowupQuestion }}</p></div><div v-if="followupPending" class="followup-item assistant pending"><small>智析</small><p>正在沿用当前会话上下文继续查询真实数据…</p></div><div v-if="followupError" class="followup-item assistant error"><small>智析</small><p>{{ followupError }}</p></div><div v-if="!followupMessages.length && !followupPending && !followupError" class="followup-empty"><span>在上方智能问数中完成一次分析后，就可以在这里基于报告继续追问。</span></div></div><div class="followup-input-row"><textarea ref="followupInput" v-model="followupQuestion" rows="1" placeholder="基于当前报告继续追问，例如：按流量类型拆分呢？" @keydown.enter.exact.prevent="askFollowUp" /><button type="button" class="send-button interactive" :disabled="!followupQuestion.trim() || followupPending || !followupReady" :aria-label="followupPending ? '追问分析中' : '发送追问'" @click="askFollowUp"><span v-if="followupPending" class="spinner" /><Send v-else :size="15" /></button></div><div class="followup-foot"><span>追问会沿用当前会话与数据源</span><span>{{ followupReady ? "Agent 已就绪" : "请先在智能问数中完成一次分析" }}</span></div></section>
           <section class="panel table-panel"><header class="panel-heading"><div><div class="panel-kicker">ANALYSIS HISTORY</div><h2>最近的分析会话</h2></div><button type="button" class="outline-action interactive" @click="sessions.load()"><RefreshCw :size="14" />刷新</button></header><div v-if="reportRows.length" class="data-table"><div class="table-row table-head"><span>报告名称</span><span>数据源</span><span>生成时间</span><span>状态</span><span /></div><button v-for="row in reportRows" :key="row.id" type="button" class="table-row interactive" @click="openReport(row.id)"><span class="report-name"><i><FileText :size="15" /></i><strong>{{ row.title }}</strong></span><span>{{ row.type }}</span><span>{{ row.time }}</span><span class="success-state"><Check :size="13" />可回放</span><ArrowUpRight :size="15" /></button></div><div v-else class="data-empty table-empty"><FileText :size="20" /><strong>暂无真实分析报告</strong><span>在智能问数中发起一次真实分析后，会话与证据链会自动出现在这里。</span><button type="button" class="outline-action interactive" @click="selectSection('query')">去提问</button></div></section>
         </template>

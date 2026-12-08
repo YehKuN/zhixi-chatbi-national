@@ -30,6 +30,7 @@ from agent_runtime.contracts import (
     SafeSchemaColumnProjection,
     SafeSchemaIndexProjection,
     SafeSchemaTableProjection,
+    SelectedEvidenceProjection,
     limit_observation_sample_values,
 )
 from agent_runtime.physical_references import PhysicalReferenceError, parse_physical_reference
@@ -158,12 +159,14 @@ def opening_context_projection(
     question: str,
     identity: DatasourceIdentityProjection,
     schema: SchemaSummaryRead,
+    selected_evidence: list[SelectedEvidenceProjection] | None = None,
 ) -> OpeningContextProjection:
     """Opening 的唯一上下文投影。"""
 
     historical_summaries = context.historical_summaries[:3]
     return OpeningContextProjection(
         question=question,
+        selected_evidence=selected_evidence or [],
         session_preferences=context.session_preferences,
         pending_clarification=context.pending_clarification,
         recent_user_turns=context.recent_user_turns[:6],

@@ -74,6 +74,30 @@ describe("sessionStore", () => {
     expect(api.updateSession).toHaveBeenCalledTimes(1);
   });
 
+  it("passes quoted evidence only when the follow-up carries it", async () => {
+    const store = useSessionStore();
+    store.currentSession = {
+      id: "session_1",
+      title: "销售复盘",
+      selected_datasource_id: "datasource_1",
+      created_at: "2026-08-14T00:00:00Z",
+      updated_at: "2026-08-14T00:00:00Z",
+      last_message_at: null,
+    };
+
+    await store.submitRun("继续分析华东", "key_evidence", [
+      { id: "run_1", label: "华东下降", summary: "华东营收环比减少 27,587 元。" },
+    ]);
+
+    expect(api.createRun).toHaveBeenCalledWith("session_1", {
+      question: "继续分析华东",
+      idempotency_key: "key_evidence",
+      context_evidence: [
+        { id: "run_1", label: "华东下降", summary: "华东营收环比减少 27,587 元。" },
+      ],
+    });
+  });
+
   it("loads eight compact sessions and pins the current one when missing", async () => {
     const store = useSessionStore();
     store.currentSession = session("session_old");

@@ -35,6 +35,7 @@ from metadata.models import (
     HistoricalAnswerSummaryModel,
     MessageModel,
     ModelProfileModel,
+    ReportModel,
     RunDatalinkConsumptionModel,
     RunEventModel,
     RunModel,
@@ -1008,6 +1009,7 @@ class RunRepository:
         input_snapshot_ref: str | None,
         connection_revision: int = 0,
         mask_fields: list[str] | None = None,
+        context_evidence: list[dict[str, str]] | None = None,
     ) -> RunModel:
         """创建已解析身份的 queued Run，绝不写入密钥或完整模型配置。"""
 
@@ -1027,6 +1029,7 @@ class RunRepository:
             datalink_graph_version=datalink_graph_version,
             input_snapshot_ref=input_snapshot_ref,
             mask_fields_json=sorted(set(mask_fields or [])),
+            context_evidence_json=context_evidence,
             run_timeout_seconds=run_timeout_seconds,
             final_output_mode=final_output_mode,
             model_capability_fingerprint=model_capability_fingerprint,
@@ -1635,3 +1638,66 @@ class AuthRepository:
         if model.revoked_at is None:
             model.revoked_at = datetime.now(UTC)
             await self.db.flush()
+
+
+class ReportRepository:
+    """报告快照的持久化；分享读取只按不可猜测的 token 定位。"""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def create(
+        self,
+        *,
+        report_id: str,
+        enterprise_id: str | None,
+        session_id: str | None,
+        run_id: str | None,
+        datasource_id: str | None,
+        title: str,
+        content_md: str,
+        evidence: dict[str, Any] | None,
+        share_token: str,
+    ) -> ReportModel:
+        model = ReportModel(
+            id=report_id,
+            enterprise_id=enterprise_id,
+            session_id=session_id,
+            run_id=run_id,
+            datasource_id=datasource_id,
+            title=title,
+            content_md=content_md,
+            evidence_json=evidence,
+            share_token=share_token,
+        )
+        self.db.add(model)
+        await self.db.flush()
+        return model
+
+    async def list(
+        self,
+        *,
+        offset: int,
+        limit: int,
+        enterprise_id: str | None = None,
+    ) -> tuple[list[ReportModel], int]:
+        count_stmt = select(func.count()).select_from(ReportModel)
+        stmt = select(ReportModel)
+        if enterprise_id is not None:
+            count_stmt = count_stmt.where(ReportModel.enterprise_id == enterprise_id)
+            stmt = stmt.where(ReportModel.enterprise_id == enterprise_id)
+        total = await self.db.scalar(count_stmt)
+        result = await self.db.scalars(
+            stmt.order_by(ReportModel.created_at.desc(), ReportModel.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(result), int(total or 0)
+
+    async def get(self, report_id: str) -> ReportModel | None:
+        return await self.db.get(ReportModel, report_id)
+
+    async def get_by_share_token(self, share_token: str) -> ReportModel | None:
+        return await self.db.scalar(
+            select(ReportModel).where(ReportModel.share_token == share_token)
+        )

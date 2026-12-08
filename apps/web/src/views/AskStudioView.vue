@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowUpRight, Check, ChevronDown, Database, Ghost, GitBranch, ImagePlus, LoaderCircle,
-  MessageSquareText, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Send, Settings2,
+  MessageSquareText, Moon, PanelLeftClose, PanelLeftOpen, Plus, Quote, RefreshCw, Send, Settings2,
   ShieldCheck, Sparkles, SquarePen, Stethoscope, Sun, Trash2,
 } from "@lucide/vue";
 
@@ -12,7 +12,7 @@ import AskAnswerChart from "@/components/AskAnswerChart.vue";
 import AskIntroOverlay from "@/components/AskIntroOverlay.vue";
 import RichMarkdown from "@/components/RichMarkdown.vue";
 import { listSessionRuns } from "@/api/sessions";
-import type { DataSource } from "@/api/types";
+import type { DataSource, Message, SelectedEvidence } from "@/api/types";
 import { readAskIntroConfig, prefersReducedMotion } from "@/lib/askIntro";
 import { useTheme } from "@/lib/theme";
 import { clearStoredWallpaper, readStoredWallpaper, saveStoredWallpaper } from "@/lib/wallpaperStore";
@@ -39,6 +39,7 @@ const { isDark, toggleTheme } = useTheme();
 const question = ref("");
 const submitting = ref(false);
 const pendingQuestion = ref<string | null>(null);
+const quotedEvidence = ref<SelectedEvidence | null>(null);
 const actionError = ref<string | null>(null);
 const threadMode = ref<"standard" | "temporary">("standard");
 const workspaceMenuOpen = ref(false);
@@ -240,6 +241,7 @@ async function openSession(sessionId: string): Promise<void> {
   threadMode.value = "standard";
   actionError.value = null;
   pendingQuestion.value = null;
+  quotedEvidence.value = null;
   submitting.value = false;
   runs.clear();
   await sessions.select(sessionId);
@@ -343,6 +345,7 @@ function resetThread(mode: "standard" | "temporary"): void {
   sessions.clearWorkspace();
   runs.clear();
   pendingQuestion.value = null;
+  quotedEvidence.value = null;
   actionError.value = null;
   question.value = "";
   threadMode.value = mode;
@@ -369,6 +372,23 @@ function openDiagnosis(): void {
 function makeIdempotencyKey(): string {
   const id = globalThis.crypto?.randomUUID?.();
   return id ? `web-${id}` : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function quoteEvidence(message: Message): void {
+  const source = messages.value.find((item) =>
+    item.role === "user" && message.run_id !== null && item.run_id === message.run_id,
+  );
+  quotedEvidence.value = {
+    id: message.run_id ?? message.id,
+    label: (source?.content_text.trim() || "上一轮分析").slice(0, 40),
+    summary: message.content_text.trim().slice(0, 800),
+  };
+  notify("已引用这条回答，继续追问时会把证据一起带上");
+  void nextTick(() => composerInput.value?.focus());
+}
+
+function clearQuotedEvidence(): void {
+  quotedEvidence.value = null;
 }
 
 async function activateModel(modelId: string): Promise<void> {
@@ -407,7 +427,12 @@ async function submitQuestion(): Promise<void> {
     if (sessions.currentSession === null || sessions.currentSession.selected_datasource_id !== workspace.id) {
       await sessions.create(threadMode.value === "temporary" ? TEMPORARY_TITLE : "新分析", workspace.id);
     }
-    const runId = await sessions.submitRun(text, makeIdempotencyKey());
+    const runId = await sessions.submitRun(
+      text,
+      makeIdempotencyKey(),
+      quotedEvidence.value !== null ? [quotedEvidence.value] : undefined,
+    );
+    quotedEvidence.value = null;
     await runs.begin(runId);
   } catch (caught) {
     submitting.value = false;
@@ -698,6 +723,15 @@ onBeforeUnmount(() => {
                 <div class="ask-answer-label"><Sparkles :size="13" />智析</div>
                 <RichMarkdown :content="message.content_text" answer />
                 <AskAnswerChart v-if="message.run_id" :run-id="message.run_id" @rendered="scrollToEnd" />
+                <button
+                  v-if="message.run_id"
+                  type="button"
+                  class="ask-evidence-btn"
+                  :class="{ active: quotedEvidence?.id === message.run_id }"
+                  @click="quoteEvidence(message)"
+                >
+                  <Quote :size="12" />{{ quotedEvidence?.id === message.run_id ? "已引用此回答" : "基于此回答追问" }}
+                </button>
               </article>
             </template>
             <div v-if="pendingQuestion !== null" class="ask-bubble">{{ pendingQuestion }}</div>
@@ -721,6 +755,11 @@ onBeforeUnmount(() => {
           </div>
 
           <form class="ask-composer" @submit.prevent="submitQuestion">
+            <div v-if="quotedEvidence !== null" class="ask-evidence-chip">
+              <Quote :size="12" />
+              <span>已引用：{{ quotedEvidence.label }}</span>
+              <button type="button" class="ask-evidence-clear" aria-label="取消引用证据" @click="clearQuotedEvidence">×</button>
+            </div>
             <textarea
               ref="composerInput"
               v-model="question"
@@ -1538,6 +1577,46 @@ onBeforeUnmount(() => {
   font-style: normal;
   font-weight: 500;
 }
+.ask-evidence-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  border: 1px solid rgba(28, 43, 68, 0.08);
+  border-radius: 999px;
+  background: rgba(244, 247, 252, 0.9);
+  padding: 4px 10px;
+  color: #6b778c;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.ask-evidence-btn:hover { border-color: rgba(91, 107, 239, 0.28); background: #fff; color: #4f5fd8; }
+.ask-evidence-btn.active { border-color: rgba(91, 107, 239, 0.32); background: rgba(91, 107, 239, 0.1); color: #3b4dc0; }
+.ask-evidence-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(91, 107, 239, 0.2);
+  border-radius: 10px;
+  background: rgba(91, 107, 239, 0.07);
+  padding: 6px 9px;
+  color: #4f5fd8;
+  font-size: 11.5px;
+}
+.ask-evidence-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-evidence-clear {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  color: #7b8698;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ask-evidence-clear:hover { color: #3b4dc0; }
 .ask-thinking { display: flex; align-items: center; gap: 5px; color: #8a95a8; font-size: 12px; }
 .ask-thinking i { width: 5px; height: 5px; border-radius: 50%; background: #9aa8e8; animation: ask-blink 1.2s infinite ease-in-out; }
 .ask-thinking i:nth-child(2) { animation-delay: 0.18s; }
@@ -1820,6 +1899,23 @@ onBeforeUnmount(() => {
   background: rgba(130, 146, 255, 0.16);
   color: #b3bcff;
 }
+.ask-studio.is-dark .ask-evidence-btn {
+  border-color: rgba(126, 146, 255, 0.16);
+  background: rgba(126, 146, 255, 0.08);
+  color: #8b95a5;
+}
+.ask-studio.is-dark .ask-evidence-btn:hover,
+.ask-studio.is-dark .ask-evidence-btn.active {
+  border-color: rgba(126, 146, 255, 0.28);
+  background: rgba(126, 146, 255, 0.16);
+  color: #aab6ff;
+}
+.ask-studio.is-dark .ask-evidence-chip {
+  border-color: rgba(126, 146, 255, 0.24);
+  background: rgba(126, 146, 255, 0.12);
+  color: #aab6ff;
+}
+.ask-studio.is-dark .ask-evidence-clear { color: #8b95a5; }
 .ask-studio.is-dark .ask-thinking { color: #8b95a5; }
 .ask-studio.is-dark .ask-thinking i { background: #6f7fd0; }
 .ask-studio.is-dark .ask-error { color: #e08a8a; }

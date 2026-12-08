@@ -10,6 +10,11 @@ export const router = createRouter({
     { path: "/login", component: () => import("@/views/AuthView.vue"), meta: { public: true } },
     { path: "/admin", component: () => import("@/views/AdminConsole.vue"), meta: { public: true } },
     {
+      path: "/share/reports/:token",
+      component: () => import("@/views/SharedReportView.vue"),
+      meta: { public: true },
+    },
+    {
       path: "/",
       redirect: () => (readAuthToken() ? "/workspace" : "/login"),
     },

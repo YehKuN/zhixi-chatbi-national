@@ -329,6 +329,7 @@ class RunModel(TimestampMixin, Base):
     datalink_graph_version: Mapped[str | None] = mapped_column(String(120))
     input_snapshot_ref: Mapped[str | None] = mapped_column(String(500))
     mask_fields_json: Mapped[list[str] | None] = mapped_column(JSON)
+    context_evidence_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     run_timeout_seconds: Mapped[int | None] = mapped_column(Integer)
     final_output_mode: Mapped[str | None] = mapped_column(String(30))
     protocol_id: Mapped[str | None] = mapped_column(String(40))
@@ -605,6 +606,36 @@ class RunDatalinkConsumptionModel(Base):
     payload_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     payload_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class ReportModel(Base):
+    """已固化的报告快照；分享只依赖不可猜测的 share_token。"""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        UniqueConstraint("share_token", name="uq_reports_share_token"),
+        Index("ix_reports_enterprise_created", "enterprise_id", "created_at"),
+        Index("ix_reports_session", "session_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str | None] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE")
+    )
+    session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    datasource_id: Mapped[str | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="SET NULL")
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content_md: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    share_token: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )

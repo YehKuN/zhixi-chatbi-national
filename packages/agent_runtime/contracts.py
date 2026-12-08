@@ -622,10 +622,21 @@ class ConversationContext(AgentRuntimeContract):
     load_status: Literal["empty", "ready", "degraded"] = "empty"
 
 
+class SelectedEvidenceProjection(AgentRuntimeContract):
+    """用户选中的证据摘要，只用于 Opening 理解追问指向。"""
+
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=200)
+    summary: str = Field(min_length=1, max_length=1_000)
+
+
 class OpeningContextProjection(AgentRuntimeContract):
     """Opening 唯一输入投影；不与其它阶段共享完整上下文。"""
 
     question: str = Field(min_length=1, max_length=10_000)
+    selected_evidence: list[SelectedEvidenceProjection] = Field(
+        default_factory=list, max_length=5
+    )
     session_preferences: SessionPreferenceProjection = Field(
         default_factory=SessionPreferenceProjection
     )
@@ -787,6 +798,9 @@ class RunContext(AgentRuntimeContract):
     input_snapshot_ref: str | None = Field(default=None, min_length=1, max_length=500)
     input_filename: str | None = Field(default=None, min_length=1, max_length=200)
     mask_fields: list[str] = Field(default_factory=list, max_length=200)
+    context_evidence: list[SelectedEvidenceProjection] = Field(
+        default_factory=list, max_length=5
+    )
     question: str = Field(min_length=1, max_length=10_000)
     context_projection_version: str = Field(
         default=CONTEXT_PROJECTION_VERSION, min_length=1, max_length=40

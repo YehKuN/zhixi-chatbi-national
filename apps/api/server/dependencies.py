@@ -7,6 +7,7 @@ from typing import Annotated
 
 from application.admin_service import AdminService
 from application.agent_ports import DataLinkMcpPort
+from application.anomaly_service import AnomalyService
 from application.artifacts import ArtifactStore
 from application.auth_service import AuthContext, AuthService
 from application.datalink_client import DataLinkManagementPort
@@ -20,10 +21,12 @@ from application.diagnosis_intent import DiagnosisIntentService
 from application.diagnosis_service import DiagnosisService
 from application.model_capability_probe import LangChainModelCapabilityProbe
 from application.model_profiles import ModelProfileService
+from application.reports import ReportService
 from application.script_workspace import SessionWorkspaceManager
 from application.secret_cipher import SecretCipher
 from application.semantic_service import SemanticService
 from application.sessions import SessionService
+from application.what_if_service import WhatIfService
 from contracts.errors import AppError, ErrorCode
 from fastapi import Depends, Request
 from metadata.repositories import (
@@ -164,6 +167,26 @@ def get_run_service(
     )
 
 
+def get_report_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> ReportService:
+    """企业内的报告保存、列表与详情。"""
+
+    return ReportService(
+        db,
+        enterprise_id=auth.enterprise.id if auth is not None else None,
+    )
+
+
+def get_shared_report_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ReportService:
+    """匿名分享端点只按 token 读取，不依赖登录作用域。"""
+
+    return ReportService(db)
+
+
 def get_run_event_stream(
     request: Request,
     auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
@@ -277,6 +300,30 @@ def get_diagnosis_intent_service(
         SecretRepository(db),
         cipher,
         enterprise_id=auth.enterprise.id if auth is not None else None,
+    )
+
+
+def get_anomaly_service(
+    datasources: Annotated[DataSourceService, Depends(get_datasource_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AnomalyService:
+    """主动异常扫描复用只读网关与企业作用域。"""
+
+    return AnomalyService(
+        datasources,
+        query_timeout_seconds=settings.query_timeout_seconds,
+    )
+
+
+def get_what_if_service(
+    datasources: Annotated[DataSourceService, Depends(get_datasource_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> WhatIfService:
+    """What-if 复用诊断的当前期分组值，不引入新的 SQL 路径。"""
+
+    return WhatIfService(
+        datasources,
+        query_timeout_seconds=settings.query_timeout_seconds,
     )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from agent_runtime.contracts import SelectedEvidenceProjection
 from application.run_execution import RunExecutionContext
 from contracts.api import Page, PageResult
 from contracts.errors import AppError, ErrorCode
@@ -90,6 +91,15 @@ class RunService:
                     question=payload.question,
                     high_water_before_run=high_water_before_run,
                 )
+                evidence = [
+                    SelectedEvidenceProjection(
+                        id=item.id,
+                        label=item.label,
+                        summary=item.summary,
+                    )
+                    for item in payload.context_evidence
+                ]
+                execution.run_context.context_evidence = evidence
                 run = await RunRepository(self._db).create(
                     run_id=run_id,
                     session_id=session.id,
@@ -108,6 +118,7 @@ class RunService:
                     model_capability_fingerprint=execution.model.model_capability_fingerprint,
                     input_snapshot_ref=execution.run_context.input_snapshot_ref,
                     mask_fields=execution.run_context.mask_fields,
+                    context_evidence=[item.model_dump() for item in evidence] or None,
                 )
                 message = await messages.create(
                     session_id=session.id,

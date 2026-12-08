@@ -1513,5 +1513,34 @@ html[data-theme="light"] .chatbi-app .tech-line { color: #7b88a8; }
 html[data-theme="light"] .chatbi-app .tech-line code { color: #3a4bbf; }
 html[data-theme="light"] .chatbi-app .tech-line em { color: #5f6d92; }
 
+/* 报告工作台：已保存报告的列表与分享入口 */
+.saved-reports { padding: 15px 17px 14px; }
+.saved-reports > .panel-heading { margin-bottom: 12px; }
+.saved-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.saved-list { display: grid; gap: 8px; }
+.saved-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(109, 151, 187, 0.12);
+  border-radius: 8px;
+  background: rgba(10, 26, 44, 0.25);
+  padding: 10px 12px;
+}
+.saved-copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.saved-copy strong {
+  overflow: hidden;
+  color: #c2d2e6;
+  font-size: 12px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-copy small { color: #7c90aa; font-size: 10px; }
+.saved-empty { min-height: 120px; }
+html[data-theme="light"] .chatbi-app .saved-row { border-color: #e6ecf8; background: #f8faff; }
+html[data-theme="light"] .chatbi-app .saved-copy strong { color: #33405c; }
+html[data-theme="light"] .chatbi-app .saved-copy small { color: #8a95a8; }
+
 
 

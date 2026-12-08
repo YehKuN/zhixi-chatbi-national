@@ -107,6 +107,8 @@ _OPENING_SYSTEM_PROMPT = (
     "一旦包含 evidence 目标或 required_artifacts，必须使用 mode=ready，并省略 discovery_scope。"
     "discovery 必须同时提交非空的最小 discovery_scope。Session 背景只用于理解连续"
     "对话，历史 assistant 内容不是当前 Evidence 或 Claim；当前数据问题必须由本 Run 重新读取。"
+    "selected_evidence 是用户从既往回答中显式选中的证据摘要，只用于理解追问指向；"
+    "它不是本 Run 的证据，涉及数值、趋势、对比或产物时必须由本 Run 重新查询和生成。"
     "追问要求给出差值、百分比、合计、比较、排序等数值结果时，一律属于「需要当前数据」："
     "即使会话背景显示此前分析过同一主题，也必须返回 start_data_analysis 由本 Run 重新计算，"
     "既往分析的数值与图表、文件等产物都不在会话背景中，计划要求交付产物时必须在本 Run 内重新生成。"

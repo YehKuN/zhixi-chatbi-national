@@ -12,7 +12,7 @@ import {
   listSessions,
   updateSession,
 } from "@/api/sessions";
-import type { Message, Run, Session } from "@/api/types";
+import type { Message, Run, SelectedEvidence, Session } from "@/api/types";
 
 export const COMPACT_LIST_SIZE = 8;
 export const MESSAGE_WINDOW_SIZE = 20;
@@ -111,11 +111,18 @@ export const useSessionStore = defineStore("session", () => {
     sessions.value = sessions.value.map((item) => (item.id === session.id ? session : item));
   }
 
-  async function submitRun(question: string, idempotencyKey: string): Promise<string> {
+  async function submitRun(
+    question: string,
+    idempotencyKey: string,
+    contextEvidence?: SelectedEvidence[],
+  ): Promise<string> {
     if (currentSession.value === null) throw new Error("请先选择会话");
     const accepted = await createRun(currentSession.value.id, {
       question,
       idempotency_key: idempotencyKey,
+      ...(contextEvidence !== undefined && contextEvidence.length > 0
+        ? { context_evidence: contextEvidence }
+        : {}),
     });
     if (currentSession.value.title === "新分析") {
       await rename(question.trim().slice(0, 20) || "新分析");

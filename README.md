@@ -87,10 +87,11 @@
 | 模块 | 能力 |
 | --- | --- |
 | 经营驾驶舱 | 记录规模、购买转化率、覆盖月份、平均页面价值；月度记录与转化双轴趋势、流量来源结构、分组转化 TOP5、数据预警 |
-| 智能工作台 | 独立全屏视图：历史会话切换、删除与分支、图表导出、入场动效、背景壁纸（图片 / MP4 循环，IndexedDB 持久化） |
+| 智能工作台 | 独立全屏视图：历史会话切换、删除与分支、基于回答引用追问、图表导出、入场动效、背景壁纸（图片 / MP4 循环，IndexedDB 持久化） |
 | 智能问数 | 推荐问题、中文提问、阶段状态、DeepSeek 流式回答、自动挂载产物图表、失败降级与稳定错误码 |
-| 洞察报告 | 结论、口径、证据状态与限制说明、报告内追问、图表联动、Markdown / CSV 导出 |
+| 洞察报告 | 结论、口径、证据状态与限制说明、报告内追问、报告工作台保存与只读分享、图表联动、Markdown / CSV 导出 |
 | 经营诊断 | 意图解析、类型化配方、贡献分解、可能原因排序、不变量验证、一句话问诊断、CSV / 报告导出 |
+| 主动经营 | 指标 × 维度异常扫描（阈值与跳过原因）、What-if 分组线性情景模拟、cron 扫描脚本与告警退出码 |
 | 受控分析工作台 | Session / Run、阶段事件、Trace DAG、工具调用、SQL 审计、Artifact、证据引用、历史回放 |
 | 数据资产与语义图谱 | CSV / SQLite 上传、MySQL 连接、Schema 检查、字段遮蔽确认、DataLink 建图与版本、MCP 语义检索 |
 | 模型设置 | OpenAI-compatible 配置、能力探测、测试、激活；密钥只存服务端 |
@@ -122,9 +123,31 @@ POST /datasources/{id}/semantic/query     MQL -> 只读结果 + SQL 审计号
 
 Shadow 观测与门禁报告见 [eval/README.md](eval/README.md)。当前 49 题回归：路由精确率 100%、召回率 100%、回退准确率 100%、槽位准确率 100%、编译成功率 100%；另有 8 条真实运行 shadow 观测（4 命中 / 4 回退 / 0 误路由）。这是规则回归集，真实流量仍需 `shadow` 观察。
 
-### P1-1 分支会话（已实施）
+### P1-1 分析闭环（已实施）
 
-`POST /sessions/{id}/branch` 从已完成的 Run 复制消息与证据，创建独立分支会话；源会话保持不变，新会话可继续追问。侧栏历史会话行新增分支按钮，默认从最近一次分析创建分支。迁移 `0035_session_branches` 记录 `parent_session_id` 与 `branched_from_run_id`。
+**分支会话**：`POST /sessions/{id}/branch` 从已完成的 Run 复制消息与证据，创建独立分支会话；源会话保持不变，新会话可继续追问。侧栏历史会话行新增分支按钮，默认从最近一次分析创建分支。迁移 `0035_session_branches` 记录 `parent_session_id` 与 `branched_from_run_id`。
+
+**证据优先追问**：用户可以在任意一条助手回答下点“基于此回答追问”，系统把该回答的安全摘要作为 `context_evidence` 随下一次 Run 提交；Opening 把 `selected_evidence` 作为“追问指向”输入，但明确要求数值与产物必须由本 Run 重新查询和生成。迁移 `0036_run_context_evidence` 持久化证据上下文。
+
+**报告工作台**：把一次已完成 Run 的回答固化为不可变报告快照，包含正文、证据材料与分享 token。迁移 `0037_reports` 新建 `reports` 表；洞察报告页新增“报告工作台”面板，可保存当前报告、查看已保存列表并复制只读分享链接；匿名分享页只展示标题、正文、证据与生成时间，不暴露任何内部 ID。
+
+### P1 主动经营（已实施）
+
+**主动异常**：`POST /datasources/{id}/anomaly/scan` 复用确定性诊断，按“默认指标 × 前两个维度 + 其他指标 × 默认维度”扫描显著变化，阈值默认 ±10%；高基数维度会跳过并在 `skipped` 中说明原因。`scripts/anomaly_scan.py` 支持 cron 或手工触发，`--fail-on-finding` 以退出码 3 告警。
+
+**What-if**：`POST /datasources/{id}/what-if` 在当前期分组值上做线性调整（-100%～+500%），拒绝未知或重复分组，返回原总额、情景总额、差额与分组明细；结果明确标注“不构成预测或因果结论”。
+
+新增接口：
+
+```text
+POST /sessions/{id}/branch                从已完成 Run 创建分支会话
+POST /sessions/{id}/reports               把已完成 Run 的回答固化为报告
+GET  /reports                             当前企业的报告列表
+GET  /reports/{id}                        报告详情与分享 token
+GET  /reports/shared/{token}              匿名只读分享页
+POST /datasources/{id}/anomaly/scan       指标 × 维度主动异常扫描
+POST /datasources/{id}/what-if            分组线性情景模拟
+```
 
 当前目录包含示例销售订单、UCI 银行营销、UCI 在线商店三套认证目录；默认 `shadow`，不改变生产行为。
 
@@ -182,17 +205,17 @@ DeepSeek Responses API    ← deepseek-flash（stream=true）
 **目录结构**
 
 ```text
-apps/web                 Vue 3 前端（7 个路由视图、42 个测试文件）
+apps/web                 Vue 3 前端（8 个路由视图、42 个测试文件）
 apps/api                 FastAPI 主服务（application / runtime / server）
 packages/agent_runtime   受控分析 Agent（状态机、合同、校验、上下文预算）
 packages/data_gateway    SQL 只读网关与连接器
 packages/contracts       跨层数据契约与 Run 事件
-packages/metadata        SQLAlchemy 模型与仓储（20 张表、35 个迁移）
+packages/metadata        SQLAlchemy 模型与仓储（21 张表、37 个迁移）
 services/datalink        语义图谱服务（REST + MCP）
 data/demo                906 条演示订单与汇总
 data/public              两套 UCI 真实企业数据（银行营销 / 在线商店）
 data/benchmark           20 题中文电商评测集（gold SQL + 期望答案）
-tests                    后端测试（54 个文件）
+tests                    后端测试（65 个文件）
 deploy                   生产镜像、Compose、Nginx 与沙箱 Dockerfile
 ```
 
@@ -290,7 +313,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **858 项通过**（含 28 项统一语义内核测试 + 2 项分支会话测试），前端 Vitest **42 个文件 / 292 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **870 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试），前端 Vitest **42 个文件 / 293 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 
@@ -327,5 +350,5 @@ npm run build
 
 ## 版本
 
-V2.2-National · 2026-12-08 · 国赛开发版（统一语义内核 + Context Pack + 49 题评测门禁 + 分支会话；生产环境未同步）
+V2.3-National · 2026-12-09 · 国赛开发版（统一语义内核 + Context Pack + 49 题评测门禁 + 分支会话 + 证据优先追问 + 报告工作台 + 主动异常 + What-if；生产环境未同步）
 

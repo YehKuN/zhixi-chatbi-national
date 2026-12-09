@@ -32,7 +32,9 @@ COPY packages ./packages
 COPY services ./services
 COPY migrations ./migrations
 COPY alembic.ini ./
+COPY semantic_catalogs ./semantic_catalogs
 COPY tools ./tools
+COPY scripts ./scripts
 COPY deploy ./deploy
 
 ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/

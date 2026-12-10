@@ -347,7 +347,7 @@ function Start-ManagedServices {
         DATALINK_LLM_API_KEY = $datalinkLlmApiKey
         # dev-python 的 sitecustomize 禁用 Windows WMI 查询；SQLAlchemy 导入
         # platform.machine() 在 WMI 服务异常的机器上会无限阻塞，缺它则启动挂死。
-        PYTHONPATH = "$datalinkPythonPath;$devPythonPath"
+        PYTHONPATH = "$ProjectRoot\packages;$datalinkPythonPath;$devPythonPath"
     }
     try {
         $datalink = Wait-ManagedProcess $datalinkLaunch 'datalink'
@@ -356,7 +356,7 @@ function Start-ManagedServices {
         ) $ApiPort @{
             CORS_ORIGINS = ($corsOrigins -join ',')
             DATALINK_SERVICE_TOKEN = $datalinkServiceToken
-            PYTHONPATH = $devPythonPath
+            PYTHONPATH = "$ProjectRoot\packages;$devPythonPath"
         }
         $api = Wait-ManagedProcess $apiLaunch 'api'
         $webLaunch = Start-ManagedProcess 'web' $node @(

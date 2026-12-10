@@ -10,6 +10,7 @@ import {
 import AskAmbientBackdrop from "@/components/AskAmbientBackdrop.vue";
 import AskAnswerChart from "@/components/AskAnswerChart.vue";
 import AskIntroOverlay from "@/components/AskIntroOverlay.vue";
+import AnswerEvidenceTrace from "@/components/AnswerEvidenceTrace.vue";
 import RichMarkdown from "@/components/RichMarkdown.vue";
 import { listSessionRuns } from "@/api/sessions";
 import type { DataSource, Message, SelectedEvidence } from "@/api/types";
@@ -40,6 +41,8 @@ const question = ref("");
 const submitting = ref(false);
 const pendingQuestion = ref<string | null>(null);
 const quotedEvidence = ref<SelectedEvidence | null>(null);
+const evidenceFocus = ref<{ runId: string; material: number } | null>(null);
+const evidenceHydrating = ref(false);
 const actionError = ref<string | null>(null);
 const threadMode = ref<"standard" | "temporary">("standard");
 const workspaceMenuOpen = ref(false);
@@ -245,6 +248,7 @@ async function openSession(sessionId: string): Promise<void> {
   submitting.value = false;
   runs.clear();
   await sessions.select(sessionId);
+  void hydrateEvidenceFacts();
   const datasourceId = sessions.currentSession?.selected_datasource_id ?? null;
   if (datasourceId !== null && readyDatasources.value.some((item) => item.id === datasourceId)) {
     selectedWorkspaceId.value = datasourceId;
@@ -346,6 +350,7 @@ function resetThread(mode: "standard" | "temporary"): void {
   runs.clear();
   pendingQuestion.value = null;
   quotedEvidence.value = null;
+  evidenceFocus.value = null;
   actionError.value = null;
   question.value = "";
   threadMode.value = mode;
@@ -389,6 +394,47 @@ function quoteEvidence(message: Message): void {
 
 function clearQuotedEvidence(): void {
   quotedEvidence.value = null;
+}
+
+async function hydrateEvidenceFacts(): Promise<void> {
+  if (sessions.runs.length === 0) return;
+  evidenceHydrating.value = true;
+  try {
+    await runs.hydrateSessionRuns(sessions.runs);
+  } catch {
+    // 证据补载失败时保留答案与图表，证据条降级为“证据暂不可用”。
+  } finally {
+    evidenceHydrating.value = false;
+  }
+}
+
+function runForMessage(message: Message) {
+  if (message.run_id === null) return null;
+  return sessions.runs.find((run) => run.id === message.run_id) ?? null;
+}
+
+function questionForRun(runId: string | null): string {
+  if (runId === null) return "";
+  const source = messages.value.find(
+    (message) => message.role === "user" && message.run_id === runId,
+  );
+  return source?.content_text.trim().slice(0, 60) ?? "";
+}
+
+function datasourceNameForRun(runId: string | null): string | null {
+  const run = runId === null ? null : sessions.runs.find((item) => item.id === runId) ?? null;
+  if (run?.datasource_id === null || run?.datasource_id === undefined) return null;
+  return datasources.items.find((item) => item.id === run.datasource_id)?.name ?? null;
+}
+
+function evidenceFactsForMessage(message: Message) {
+  if (message.run_id === null) return null;
+  return runs.sessionActivityFacts[message.run_id] ?? null;
+}
+
+function openEvidenceMaterial(message: Message, number: number): void {
+  if (message.run_id === null) return;
+  evidenceFocus.value = { runId: message.run_id, material: number };
 }
 
 async function activateModel(modelId: string): Promise<void> {
@@ -480,6 +526,7 @@ watch(() => runs.currentRun?.status, async (status) => {
   if (sessionId !== null) {
     try {
       await sessions.select(sessionId);
+      void hydrateEvidenceFacts();
     } catch {
       // 会话刷新失败时保留当前消息，仅提示运行结果。
     }
@@ -511,6 +558,8 @@ onMounted(async () => {
   // 从驾驶舱或数据资产往返时保留当前会话，避免已完成的问答被清空；没有会话时只清理残留运行态。
   if (sessions.currentSession === null) {
     runs.clear();
+  } else {
+    void hydrateEvidenceFacts();
   }
   await nextTick();
   if (messages.value.length > 0) scrollToEnd();
@@ -721,8 +770,25 @@ onBeforeUnmount(() => {
               <div v-if="message.role === 'user'" class="ask-bubble">{{ message.content_text }}</div>
               <article v-else class="ask-answer">
                 <div class="ask-answer-label"><Sparkles :size="13" />智析</div>
-                <RichMarkdown :content="message.content_text" answer />
+                <RichMarkdown
+                  :content="message.content_text"
+                  answer
+                  :evidence-snapshot="message.answer_evidence_snapshot"
+                  @select-citation="(number) => openEvidenceMaterial(message, number)"
+                />
                 <AskAnswerChart v-if="message.run_id" :run-id="message.run_id" @rendered="scrollToEnd" />
+                <AnswerEvidenceTrace
+                  v-if="message.run_id"
+                  :run-id="message.run_id"
+                  :heading="questionForRun(message.run_id)"
+                  :datasource-name="datasourceNameForRun(message.run_id)"
+                  :schema-revision="runForMessage(message)?.schema_revision ?? null"
+                  :snapshot="message.answer_evidence_snapshot"
+                  :facts="evidenceFactsForMessage(message)"
+                  :loading="evidenceHydrating"
+                  :focus-material="evidenceFocus?.runId === message.run_id ? evidenceFocus.material : null"
+                  @focus-consumed="evidenceFocus = null"
+                />
                 <button
                   v-if="message.run_id"
                   type="button"

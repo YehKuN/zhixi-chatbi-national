@@ -1,4 +1,4 @@
-export type DataSourceType = "csv" | "sqlite" | "mysql";
+export type DataSourceType = "csv" | "sqlite" | "duckdb" | "excel" | "mysql" | "postgres";
 export type DataSourceStatus =
   | "uploaded"
   | "inspecting"

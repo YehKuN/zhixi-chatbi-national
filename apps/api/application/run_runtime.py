@@ -107,6 +107,8 @@ class _ValidatedRun:
     """预检通过后才允许使用的固定数据源，密钥只来自私有执行上下文。"""
 
     datasource: DataSourceModel
+    enterprise_id: str | None = None
+    actor_role: str | None = None
 
 
 class _GraphArtifactWriter:
@@ -241,6 +243,8 @@ class RunRuntimeService:
             events=self._events,
             cancel=cancel,
             datalink_client=self._datalink_management_client,
+            enterprise_id=validated.enterprise_id,
+            access_role=validated.actor_role,
         )
         if semantic_outcome is not None:
             return semantic_outcome
@@ -364,6 +368,8 @@ class RunRuntimeService:
                     self._db,
                     self._settings,
                     datalink_client=self._datalink_management_client,
+                    enterprise_id=validated.enterprise_id,
+                    access_role=validated.actor_role,
                 )
                 gateway = DataGatewayAgentPort(
                     datasources=datasources,
@@ -1132,7 +1138,11 @@ class RunRuntimeService:
             raise RunRuntimeError(
                 _failure(AgentErrorCode.DATA_GATEWAY_FAILED, "数据源或 Schema 与当前 Run 不一致")
             )
-        return _ValidatedRun(datasource=source)
+        return _ValidatedRun(
+            datasource=source,
+            enterprise_id=session.enterprise_id,
+            actor_role=run.actor_role,
+        )
 
 
 def _build_model_client(

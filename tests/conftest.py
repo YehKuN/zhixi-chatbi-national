@@ -115,6 +115,7 @@ def settings(tmp_path: Path) -> Settings:
         runtime_trace_root=tmp_path / "runtime-traces",
         secret_master_key="test-secret-master-key-32-bytes",
         cors_origins=["http://testserver"],
+        scheduler_enabled=False,
     )
 
 

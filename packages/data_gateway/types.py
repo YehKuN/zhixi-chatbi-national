@@ -1,13 +1,29 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event
+from types import MappingProxyType
 from typing import Literal, Protocol
 
 from contracts.datasources import ArtifactUsage, SchemaSummaryRead, TableDataRead
 from contracts.status import DataSourceType
+
+
+@dataclass(frozen=True)
+class EffectiveAccess:
+    """一次请求对数据源生效的访问约束，由企业策略解析器给出。"""
+
+    mask_fields: frozenset[str] = frozenset()
+    row_filters: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+
+
+class AccessResolverPort(Protocol):
+    """Data Gateway 依赖的最小策略解析接口，避免网关反向依赖应用层。"""
+
+    async def effective(self, source) -> EffectiveAccess: ...
 
 
 @dataclass(frozen=True)

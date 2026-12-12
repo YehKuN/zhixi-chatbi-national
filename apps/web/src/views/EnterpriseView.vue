@@ -12,6 +12,30 @@ import {
 } from "@lucide/vue";
 
 import { ApiClientError } from "@/api/client";
+import { listDatasources } from "@/api/datasources";
+import {
+  callMcpTool,
+  createAccessPolicy,
+  createMcpServer,
+  createSchedule,
+  deleteAccessPolicy,
+  deleteMcpServer,
+  deleteSchedule,
+  listAccessPolicies,
+  listMcpServers,
+  listMetricGrants,
+  listSchedules,
+  replaceMetricGrants,
+  runScheduleNow,
+} from "@/api/governance";
+import type {
+  AccessPolicy,
+  AccessRole,
+  McpServerSummary,
+  MetricGrant,
+  ScheduledJob,
+} from "@/api/governance";
+import type { DataSource } from "@/api/types";
 import {
   createApiKey,
   downloadAuditCsv,
@@ -36,6 +60,33 @@ const creating = ref(false);
 const freshKey = ref<{ name: string; key: string } | null>(null);
 const exporting = ref(false);
 
+const datasources = ref<DataSource[]>([]);
+const policies = ref<AccessPolicy[]>([]);
+const grants = ref<MetricGrant[]>([]);
+const mcpServers = ref<McpServerSummary[]>([]);
+const jobs = ref<ScheduledJob[]>([]);
+const policyBusy = ref(false);
+const grantBusy = ref(false);
+const mcpBusy = ref(false);
+const jobBusy = ref(false);
+const mcpResult = ref("");
+const lastRunMarkdown = ref("");
+const policyForm = reactive({
+  role: "analyst" as AccessRole,
+  datasourceId: "",
+  tableName: "dataset",
+  rowFilter: "",
+  maskColumns: "",
+});
+const grantForm = reactive({ role: "analyst" as AccessRole, datasourceId: "", metrics: "" });
+const mcpForm = reactive({ name: "", endpoint: "", tools: "", authEnv: "" });
+const jobForm = reactive({
+  kind: "anomaly_scan" as "anomaly_scan" | "weekly_report",
+  datasourceId: "",
+  spec: "every:60",
+});
+const mcpCallForm = reactive({ serverId: "", tool: "", args: "{}" });
+
 const isAdmin = computed(() => auth.user?.role === "enterprise_admin");
 const canExport = computed(() => auth.user?.role !== "viewer");
 
@@ -51,6 +102,21 @@ function describeError(caught: unknown): string {
     return messages[caught.code] ?? caught.message;
   }
   return caught instanceof Error ? caught.message : "请求失败，请稍后重试";
+}
+
+function datasourceName(id: string | null): string {
+  if (!id) return "全部数据源";
+  return datasources.value.find((item) => item.id === id)?.name ?? id;
+}
+
+function roleLabel(role: AccessRole): string {
+  if (role === "enterprise_admin") return "企业管理员";
+  if (role === "analyst") return "分析师";
+  return "查看者";
+}
+
+function jobKindLabel(kind: ScheduledJob["kind"]): string {
+  return kind === "weekly_report" ? "自动周报" : "异常扫描";
 }
 
 function formatNumber(value: number | null | undefined): string {
@@ -95,13 +161,30 @@ async function loadKeys(): Promise<void> {
   keys.value = result.items;
 }
 
+async function loadGovernance(): Promise<void> {
+  if (!isAdmin.value) return;
+  const [policyResult, grantResult, mcpResultList, jobResult, sourceResult] =
+    await Promise.allSettled([
+      listAccessPolicies(),
+      listMetricGrants(),
+      listMcpServers(),
+      listSchedules(),
+      listDatasources(1, 100),
+    ]);
+  if (policyResult.status === "fulfilled") policies.value = policyResult.value.items;
+  if (grantResult.status === "fulfilled") grants.value = grantResult.value.items;
+  if (mcpResultList.status === "fulfilled") mcpServers.value = mcpResultList.value.items;
+  if (jobResult.status === "fulfilled") jobs.value = jobResult.value.items;
+  if (sourceResult.status === "fulfilled") datasources.value = sourceResult.value.items;
+}
+
 async function reload(): Promise<void> {
   if (loading.value) return;
   loading.value = true;
   errorMessage.value = "";
   actionError.value = "";
   try {
-    await Promise.all([loadUsage(), loadKeys()]);
+    await Promise.all([loadUsage(), loadKeys(), loadGovernance()]);
   } catch (caught) {
     errorMessage.value = describeError(caught);
   } finally {
@@ -166,6 +249,162 @@ async function copyFreshKey(): Promise<void> {
     await navigator.clipboard.writeText(freshKey.value.key);
   } catch {
     actionError.value = "复制失败，请手动选择密钥文本复制";
+  }
+}
+
+async function submitPolicy(): Promise<void> {
+  if (policyBusy.value) return;
+  policyBusy.value = true;
+  actionError.value = "";
+  try {
+    await createAccessPolicy({
+      role: policyForm.role,
+      datasource_id: policyForm.datasourceId || null,
+      table_name: policyForm.tableName.trim() || null,
+      row_filter: policyForm.rowFilter.trim() || null,
+      mask_columns: policyForm.maskColumns
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    });
+    policyForm.rowFilter = "";
+    policyForm.maskColumns = "";
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  } finally {
+    policyBusy.value = false;
+  }
+}
+
+async function removePolicy(policy: AccessPolicy): Promise<void> {
+  actionError.value = "";
+  try {
+    await deleteAccessPolicy(policy.id);
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  }
+}
+
+async function submitGrant(): Promise<void> {
+  if (grantBusy.value) return;
+  grantBusy.value = true;
+  actionError.value = "";
+  try {
+    await replaceMetricGrants({
+      datasource_id: grantForm.datasourceId || null,
+      role: grantForm.role,
+      allowed_metrics: grantForm.metrics
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    });
+    grantForm.metrics = "";
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  } finally {
+    grantBusy.value = false;
+  }
+}
+
+async function submitMcpServer(): Promise<void> {
+  if (mcpBusy.value) return;
+  mcpBusy.value = true;
+  actionError.value = "";
+  try {
+    await createMcpServer({
+      name: mcpForm.name.trim(),
+      endpoint: mcpForm.endpoint.trim(),
+      allowed_tools: mcpForm.tools
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+      timeout_seconds: 15,
+      auth_env_key: mcpForm.authEnv.trim() || null,
+    });
+    mcpForm.name = "";
+    mcpForm.endpoint = "";
+    mcpForm.tools = "";
+    mcpForm.authEnv = "";
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  } finally {
+    mcpBusy.value = false;
+  }
+}
+
+async function removeMcpServer(server: McpServerSummary): Promise<void> {
+  actionError.value = "";
+  try {
+    await deleteMcpServer(server.id);
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  }
+}
+
+async function runMcpTool(): Promise<void> {
+  if (!mcpCallForm.serverId || !mcpCallForm.tool.trim()) return;
+  mcpBusy.value = true;
+  mcpResult.value = "";
+  actionError.value = "";
+  try {
+    const args = JSON.parse(mcpCallForm.args || "{}") as Record<string, unknown>;
+    const result = await callMcpTool(mcpCallForm.serverId, mcpCallForm.tool.trim(), args);
+    mcpResult.value = `${result.is_error ? "工具返回错误" : "调用成功"} · ${result.elapsed_ms}ms\n${result.content}`;
+  } catch (caught) {
+    actionError.value =
+      caught instanceof SyntaxError ? "工具参数必须是合法 JSON" : describeError(caught);
+  } finally {
+    mcpBusy.value = false;
+  }
+}
+
+async function submitJob(): Promise<void> {
+  if (jobBusy.value) return;
+  jobBusy.value = true;
+  actionError.value = "";
+  try {
+    await createSchedule({
+      kind: jobForm.kind,
+      datasource_id: jobForm.datasourceId || null,
+      schedule_spec: jobForm.spec.trim(),
+      config: {},
+    });
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  } finally {
+    jobBusy.value = false;
+  }
+}
+
+async function runJob(job: ScheduledJob): Promise<void> {
+  if (jobBusy.value) return;
+  jobBusy.value = true;
+  actionError.value = "";
+  lastRunMarkdown.value = "";
+  try {
+    const run = await runScheduleNow(job.id);
+    lastRunMarkdown.value = run.markdown ?? run.error_message ?? "任务已执行";
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
+  } finally {
+    jobBusy.value = false;
+  }
+}
+
+async function removeJob(job: ScheduledJob): Promise<void> {
+  actionError.value = "";
+  try {
+    await deleteSchedule(job.id);
+    await loadGovernance();
+  } catch (caught) {
+    actionError.value = describeError(caught);
   }
 }
 
@@ -342,6 +581,223 @@ onMounted(reload);
       <h2><KeyRound :size="15" />API Key</h2>
       <p>仅企业管理员可以查看和生成 API Key。需要对接外部系统时，请联系企业管理员。</p>
     </section>
+
+    <template v-if="isAdmin">
+      <section class="ent-panel">
+        <header class="ent-panel-head">
+          <div>
+            <h2>访问策略</h2>
+            <p>按角色限制行与列；行过滤只允许列比较、IN、BETWEEN、LIKE 与逻辑组合。</p>
+          </div>
+        </header>
+        <div class="ent-form-grid">
+          <select v-model="policyForm.role">
+            <option value="analyst">分析师</option>
+            <option value="viewer">查看者</option>
+            <option value="enterprise_admin">企业管理员</option>
+          </select>
+          <select v-model="policyForm.datasourceId">
+            <option value="">全部数据源</option>
+            <option v-for="item in datasources" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </select>
+          <input v-model="policyForm.tableName" placeholder="表名（留空表示全部表）" />
+          <input v-model="policyForm.rowFilter" placeholder="行过滤，例如 region = '华东'" />
+          <input v-model="policyForm.maskColumns" placeholder="遮蔽列，逗号分隔" />
+          <button class="ent-btn" type="button" :disabled="policyBusy" @click="submitPolicy">
+            保存策略
+          </button>
+        </div>
+        <p v-if="policies.length === 0" class="ent-empty">还没有访问策略</p>
+        <table v-else class="ent-table">
+          <thead>
+            <tr>
+              <th>角色</th>
+              <th>数据源</th>
+              <th>表</th>
+              <th>行过滤</th>
+              <th>遮蔽列</th>
+              <th>状态</th>
+              <th class="ent-right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in policies" :key="item.id">
+              <td>{{ roleLabel(item.role) }}</td>
+              <td>{{ datasourceName(item.datasource_id) }}</td>
+              <td>{{ item.table_name ?? "全部表" }}</td>
+              <td><code>{{ item.row_filter ?? "—" }}</code></td>
+              <td>{{ item.mask_columns.length ? item.mask_columns.join("、") : "—" }}</td>
+              <td>
+                <span class="ent-status" :class="item.enabled ? 'on' : 'off'">
+                  {{ item.enabled ? "生效中" : "已停用" }}
+                </span>
+              </td>
+              <td class="ent-right">
+                <button class="ent-btn small ghost danger" type="button" @click="removePolicy(item)">
+                  <Trash2 :size="13" />删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="ent-panel">
+        <header class="ent-panel-head">
+          <div>
+            <h2>指标授权</h2>
+            <p>填写允许的指标 ID；留空表示清除限制。只影响语义内核与 Context Pack。</p>
+          </div>
+        </header>
+        <div class="ent-form-grid">
+          <select v-model="grantForm.role">
+            <option value="analyst">分析师</option>
+            <option value="viewer">查看者</option>
+            <option value="enterprise_admin">企业管理员</option>
+          </select>
+          <select v-model="grantForm.datasourceId">
+            <option value="">全部数据源</option>
+            <option v-for="item in datasources" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </select>
+          <input v-model="grantForm.metrics" placeholder="指标 ID，逗号分隔，例如 sales_amount,order_count" />
+          <button class="ent-btn" type="button" :disabled="grantBusy" @click="submitGrant">
+            保存授权
+          </button>
+        </div>
+        <p v-if="grants.length === 0" class="ent-empty">没有指标限制，所有指标可用</p>
+        <table v-else class="ent-table">
+          <thead>
+            <tr>
+              <th>角色</th>
+              <th>数据源</th>
+              <th>允许指标</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in grants" :key="`${item.role}-${item.datasource_id ?? 'all'}`">
+              <td>{{ roleLabel(item.role) }}</td>
+              <td>{{ datasourceName(item.datasource_id) }}</td>
+              <td>{{ item.allowed_metrics.join("、") }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="ent-panel">
+        <header class="ent-panel-head">
+          <div>
+            <h2>定时任务</h2>
+            <p>支持 every:分钟 / daily:HH:MM / weekly:1-7:HH:MM；到期后自动执行异常扫描或周报。</p>
+          </div>
+        </header>
+        <div class="ent-form-grid">
+          <select v-model="jobForm.kind">
+            <option value="anomaly_scan">异常扫描</option>
+            <option value="weekly_report">自动周报</option>
+          </select>
+          <select v-model="jobForm.datasourceId">
+            <option value="">自动选择数据源</option>
+            <option v-for="item in datasources" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </select>
+          <input v-model="jobForm.spec" placeholder="every:60" />
+          <button class="ent-btn" type="button" :disabled="jobBusy" @click="submitJob">
+            新建任务
+          </button>
+        </div>
+        <p v-if="jobs.length === 0" class="ent-empty">还没有定时任务</p>
+        <table v-else class="ent-table">
+          <thead>
+            <tr>
+              <th>类型</th>
+              <th>数据源</th>
+              <th>计划</th>
+              <th>下次执行</th>
+              <th>上次执行</th>
+              <th class="ent-right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in jobs" :key="item.id">
+              <td>{{ jobKindLabel(item.kind) }}</td>
+              <td>{{ datasourceName(item.datasource_id) }}</td>
+              <td><code>{{ item.schedule_spec }}</code></td>
+              <td>{{ formatDate(item.next_run_at) }}</td>
+              <td>{{ formatDate(item.last_run_at) }}</td>
+              <td class="ent-right">
+                <button class="ent-btn small" type="button" :disabled="jobBusy" @click="runJob(item)">
+                  立即执行
+                </button>
+                <button class="ent-btn small ghost danger" type="button" @click="removeJob(item)">
+                  删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <pre v-if="lastRunMarkdown" class="ent-pre">{{ lastRunMarkdown }}</pre>
+      </section>
+
+      <section class="ent-panel">
+        <header class="ent-panel-head">
+          <div>
+            <h2>MCP 服务</h2>
+            <p>只允许调用白名单工具；凭据只保存环境变量名，值不进入数据库与响应。</p>
+          </div>
+        </header>
+        <div class="ent-form-grid">
+          <input v-model="mcpForm.name" placeholder="服务名称" />
+          <input v-model="mcpForm.endpoint" placeholder="https://mcp.example.com/mcp" />
+          <input v-model="mcpForm.tools" placeholder="允许工具，逗号分隔" />
+          <input v-model="mcpForm.authEnv" placeholder="凭据环境变量名，例如 MCP_TOKEN" />
+          <button class="ent-btn" type="button" :disabled="mcpBusy" @click="submitMcpServer">
+            登记服务
+          </button>
+        </div>
+        <p v-if="mcpServers.length === 0" class="ent-empty">还没有登记 MCP 服务</p>
+        <table v-else class="ent-table">
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th>地址</th>
+              <th>白名单</th>
+              <th>凭据</th>
+              <th class="ent-right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in mcpServers" :key="item.id">
+              <td>{{ item.name }}</td>
+              <td><code>{{ item.endpoint }}</code></td>
+              <td>{{ item.allowed_tools.join("、") }}</td>
+              <td>{{ item.has_credential ? "已配置" : "未配置" }}</td>
+              <td class="ent-right">
+                <button class="ent-btn small ghost danger" type="button" @click="removeMcpServer(item)">
+                  删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-if="mcpServers.length" class="ent-form-grid">
+          <select v-model="mcpCallForm.serverId">
+            <option value="">选择服务</option>
+            <option v-for="item in mcpServers" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+          <input v-model="mcpCallForm.tool" placeholder="工具名" />
+          <input v-model="mcpCallForm.args" placeholder='参数 JSON，例如 {"query":"营收"}' />
+          <button class="ent-btn" type="button" :disabled="mcpBusy" @click="runMcpTool">
+            调用工具
+          </button>
+        </div>
+        <pre v-if="mcpResult" class="ent-pre">{{ mcpResult }}</pre>
+      </section>
+    </template>
   </section>
 </template>
 
@@ -646,6 +1102,44 @@ onMounted(reload);
 .ent-status.off {
   background: rgb(155 164 178 / 14%);
   color: var(--workspace-text-subtle);
+}
+
+.ent-form-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.ent-form-grid input,
+.ent-form-grid select {
+  flex: 1 1 180px;
+  min-width: 140px;
+  padding: 7px 10px;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius);
+  background: var(--workspace-surface-inset);
+  color: var(--workspace-text);
+  font-size: 12.5px;
+}
+
+.ent-form-grid .ent-btn {
+  flex: 0 0 auto;
+}
+
+.ent-pre {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--workspace-code-border);
+  border-radius: var(--workspace-radius);
+  background: var(--workspace-code-background);
+  color: var(--workspace-code-text);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .ent-spin {

@@ -6,7 +6,10 @@ from enum import StrEnum
 class DataSourceType(StrEnum):
     CSV = "csv"
     SQLITE = "sqlite"
+    DUCKDB = "duckdb"
+    EXCEL = "excel"
     MYSQL = "mysql"
+    POSTGRES = "postgres"
 
 
 class DataSourceStatus(StrEnum):

@@ -20,9 +20,13 @@ from application.datasources import DataSourceService
 from application.diagnosis_intent import DiagnosisIntentService
 from application.diagnosis_service import DiagnosisService
 from application.enterprise_service import EnterpriseService
+from application.governance_service import AccessPolicyService, MetricGrantService
+from application.mcp_service import McpServerService
+from application.metric_permissions import MetricPermissionResolver
 from application.model_capability_probe import LangChainModelCapabilityProbe
 from application.model_profiles import ModelProfileService
 from application.reports import ReportService
+from application.schedule_service import ScheduleService
 from application.script_workspace import SessionWorkspaceManager
 from application.secret_cipher import SecretCipher
 from application.semantic_service import SemanticService
@@ -212,6 +216,40 @@ def get_enterprise_service(
     return EnterpriseService(db, auth.enterprise.id if auth is not None else None)
 
 
+def get_access_policy_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> AccessPolicyService:
+    return AccessPolicyService(db, auth.enterprise.id if auth is not None else None)
+
+
+def get_metric_grant_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> MetricGrantService:
+    return MetricGrantService(db, auth.enterprise.id if auth is not None else None)
+
+
+def get_mcp_server_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> McpServerService:
+    return McpServerService(db, enterprise_id=auth.enterprise.id if auth is not None else None)
+
+
+def get_schedule_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> ScheduleService:
+    return ScheduleService(
+        db,
+        settings,
+        enterprise_id=auth.enterprise.id if auth is not None else None,
+        created_by_user_id=auth.user.id if auth is not None else None,
+    )
+
+
 def get_session_service(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -247,6 +285,7 @@ def get_run_service(
         schedule=request.app.state.run_executor.schedule,
         request_cancel=request.app.state.run_executor.cancel,
         enterprise_id=auth.enterprise.id if auth is not None else None,
+        actor_role=effective_role(auth) if auth is not None else None,
     )
 
 
@@ -327,6 +366,7 @@ def get_datasource_service(
         datalink_client=request.app.state.datalink_client,
         run_lifecycle=request.app.state.run_lifecycle,
         enterprise_id=auth.enterprise.id if auth is not None else None,
+        access_role=effective_role(auth) if auth is not None else None,
     )
 
 
@@ -419,13 +459,20 @@ def get_semantic_registry(
 def get_semantic_service(
     datasources: Annotated[DataSourceService, Depends(get_datasource_service)],
     settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
 ) -> SemanticService:
-    """语义服务复用数据源只读网关、企业作用域与查询超时。"""
+    """语义服务复用数据源只读网关、企业作用域、角色策略与查询超时。"""
 
     return SemanticService(
         datasources,
         get_semantic_registry(settings),
         query_timeout_seconds=settings.query_timeout_seconds,
+        metric_grants=MetricPermissionResolver(
+            db,
+            enterprise_id=auth.enterprise.id if auth is not None else None,
+            role=effective_role(auth) if auth is not None else None,
+        ),
     )
 
 

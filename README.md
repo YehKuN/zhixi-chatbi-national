@@ -180,6 +180,40 @@ DELETE /enterprise/api-keys/{id}    撤销 API Key
 
 调用方式：`Authorization: Bearer <登录令牌>` 或 `X-API-Key: <zx_ 密钥>`。`POST /v1/ask` 返回 `202` 与 `run_id`，后续轮询 `GET /v1/runs/{run_id}` 直到 `succeeded` / `failed` / `canceled`，产物通过 `/v1/runs/{run_id}/artifacts` 获取。
 
+### P1-2 企业治理（第二批：策略、授权与调度）
+
+迁移 `0039_governance_ecosystem` 新增 5 张表（`data_access_policies` / `metric_grants` / `mcp_servers` / `scheduled_jobs` / `schedule_runs`），并给 `runs` 增加 `actor_role` 快照。
+
+**行级策略**：按「企业 × 数据源 × 角色 × 表」配置过滤表达式（如 `region = '华东'`）。表达式只允许列比较、`IN`、`BETWEEN`、`LIKE` 与逻辑组合，禁止子查询、聚合和任意函数；网关在执行前用 SQLGlot 把条件注入顶层 `FROM`/`JOIN` 并重新过只读门禁，预览同样受限。无法安全注入的查询直接拒绝（`POLICY_INVALID`）。
+
+**列级遮蔽策略化**：策略里的 `mask_columns` 与数据源自身 `mask_fields` 合并后按角色生效，命中列统一输出 `***`；管理员不受 analyst/viewer 策略影响。
+
+**指标级权限**：`metric_grants` 为角色维护指标白名单；语义目录、Context Pack 只展示允许指标，编译/查询未授权指标返回 `403 METRIC_FORBIDDEN`。没有授权记录时保持“全部指标可用”。
+
+**通用 MCP 客户端**：`mcp_servers` 登记外部 MCP 服务，只允许调用 `allowed_tools` 白名单；凭据只保存环境变量名（`auth_env_key`），调用时临时读取，不落库、不进日志与响应；超时上限 60 秒。
+
+**定时告警与自动周报**：任务表达式支持 `every:<分钟>`、`daily:<HH:MM>`、`weekly:<1-7>:<HH:MM>`（Asia/Shanghai 计算，UTC 存储）。调度器随 API 进程启动，到期执行异常扫描或生成周报（分析次数、Token、异常明细），运行记录与 Markdown 可在企业治理页查看；`SCHEDULER_ENABLED=false` 可关闭。
+
+**新数据源类型**：DuckDB 文件（`.duckdb` 只读打开）、Excel（`.xlsx` 首个工作表）与 PostgreSQL（`public` Schema、只读事务 + `statement_timeout`）。CSV 继续使用 DuckDB 方言，PostgreSQL 使用 `postgres` 方言，SQL Guard 与审计链路保持一致。
+
+新增接口：
+
+```text
+GET|POST        /enterprise/access-policies        查看 / 保存访问策略
+PATCH|DELETE    /enterprise/access-policies/{id}   更新 / 删除访问策略
+GET             /enterprise/metric-grants          指标白名单
+PUT             /enterprise/metric-grants          替换某角色指标白名单
+GET|POST        /enterprise/mcp-servers            登记 MCP 服务
+PATCH|DELETE    /enterprise/mcp-servers/{id}       更新 / 删除 MCP 服务
+GET             /enterprise/mcp-servers/{id}/tools 白名单工具列表
+POST            /enterprise/mcp-servers/{id}/tools/{tool}  受控调用 MCP 工具
+GET|POST        /enterprise/schedules              定时任务
+PATCH|DELETE    /enterprise/schedules/{id}         更新 / 删除定时任务
+POST            /enterprise/schedules/{id}/run     立即执行一次
+GET             /enterprise/schedules/{id}/runs    运行历史（含周报 Markdown）
+```
+
+
 
 ## 界面预览
 
@@ -240,12 +274,12 @@ apps/api                 FastAPI 主服务（application / runtime / server）
 packages/agent_runtime   受控分析 Agent（状态机、合同、校验、上下文预算）
 packages/data_gateway    SQL 只读网关与连接器
 packages/contracts       跨层数据契约与 Run 事件
-packages/metadata        SQLAlchemy 模型与仓储（22 张表、38 个迁移）
+packages/metadata        SQLAlchemy 模型与仓储（27 张表、39 个迁移）
 services/datalink        语义图谱服务（REST + MCP）
 data/demo                906 条演示订单与汇总
 data/public              两套 UCI 真实企业数据（银行营销 / 在线商店）
 data/benchmark           20 题中文电商评测集（gold SQL + 期望答案）
-tests                    后端测试（66 个文件）
+tests                    后端测试（67 个文件）
 deploy                   生产镜像、Compose、Nginx 与沙箱 Dockerfile
 ```
 
@@ -343,7 +377,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **877 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试），前端 Vitest **44 个文件 / 304 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **885 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试、8 项策略/授权/MCP/调度与新数据源测试），前端 Vitest **44 个文件 / 304 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 
@@ -365,6 +399,7 @@ npm run build
 - Python 分析在 Docker 中执行：`--network none`、`--cpus 1`、`--memory 512m`、`--pids-limit 64`、`--cap-drop ALL`、只读根文件系统。
 - 字段遮蔽需显式确认，未确认的数据源不能创建真实 Run。
 - 企业角色与开放接口：查看者只读；企业配置类写操作仅企业管理员可执行；API Key 只存 SHA-256 摘要，可按 `read` / `write` 收敛权限并随时撤销，且不能替代登录态执行企业配置变更。
+- 行级策略在网关层用 AST 注入并二次校验，表达式不允许子查询或函数；MCP 凭据只保存环境变量名，工具调用受白名单约束。
 - 在线演示使用两套公开数据集（UCI Bank Marketing / Online Shoppers），页面统一标注“真实数据”；`data/demo` 中的合成订单仅用于本地离线演示，并在界面与报告中标注“演示”来源。
 
 ## 团队
@@ -381,5 +416,5 @@ npm run build
 
 ## 版本
 
-V2.5-National · 2026-12-12 · 国赛开发版（在 V2.4 基础上新增 P1-2 企业治理与 P2 生态出口：三角色、月度配额、审计导出、API Key 与 `/v1` 开放接口；仅本地验收，生产仍为 V2.4）
+V2.5-National · 2026-12-12 · 国赛开发版（在 V2.4 基础上新增 P1-2 企业治理与 P2 生态出口：三角色、月度配额、审计导出、API Key、`/v1` 开放接口、行/列策略、指标授权、MCP 客户端、定时告警与周报、DuckDB/Excel/PostgreSQL 数据源；仅本地验收，生产仍为 V2.4）
 

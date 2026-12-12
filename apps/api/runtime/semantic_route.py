@@ -48,6 +48,8 @@ async def try_semantic_route(
     events: RunEventPipeline,
     cancel: CancellationSignal,
     datalink_client: DataLinkManagementPort | None,
+    enterprise_id: str | None = None,
+    access_role: str | None = None,
 ) -> AnalysisOutcome | None:
     """命中高置信度认证指标时返回确定性结果；否则交回原 Agent 路径。"""
 
@@ -129,6 +131,8 @@ async def try_semantic_route(
         db,
         settings,
         datalink_client=datalink_client,
+        enterprise_id=enterprise_id,
+        access_role=access_role,
     )
     gateway = DataGatewayAgentPort(
         datasources=datasources,

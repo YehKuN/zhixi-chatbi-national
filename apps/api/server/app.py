@@ -18,6 +18,7 @@ from runtime.run_cancel_registry import RunCancelRegistry
 from runtime.run_event_pipeline import RunEventNotifier
 from runtime.run_executor import RunExecutor
 from runtime.run_lifecycle import RunLifecycleCoordinator, RunRecoveryService
+from runtime.schedule_dispatcher import ScheduleDispatcher
 from runtime.validation_cancel_registry import ValidationCancelRegistry
 from sqlalchemy import text
 
@@ -36,10 +37,12 @@ from server.routes.datasources import router as datasources_router
 from server.routes.deepseek import router as deepseek_router
 from server.routes.diagnosis import router as diagnosis_router
 from server.routes.enterprise import router as enterprise_router
+from server.routes.mcp import router as mcp_router
 from server.routes.model_profiles import router as model_profiles_router
 from server.routes.public_api import router as public_api_router
 from server.routes.reports import router as reports_router
 from server.routes.runs import router as runs_router
+from server.routes.schedules import router as schedules_router
 from server.routes.semantic import router as semantic_router
 from server.routes.sessions import router as sessions_router
 from server.routes.what_if import router as what_if_router
@@ -84,6 +87,10 @@ def create_app(
         notifier=run_event_notifier,
         executor=run_executor,
     )
+    schedule_dispatcher = ScheduleDispatcher(
+        session_factory=session_factory,
+        settings=app_settings,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -108,8 +115,10 @@ def create_app(
                 )
                 await datasource_service.recover_interrupted_datalink_builds()
                 await session.commit()
+            schedule_dispatcher.start()
             yield
         finally:
+            await schedule_dispatcher.stop()
             await engine.dispose()
 
     app = FastAPI(title="智析 ChatBI API", version="1.0.0", lifespan=lifespan)
@@ -121,6 +130,7 @@ def create_app(
     app.state.run_event_notifier = run_event_notifier
     app.state.run_executor = run_executor
     app.state.run_lifecycle = run_lifecycle
+    app.state.schedule_dispatcher = schedule_dispatcher
     app.state.overview_cache = overview_cache
 
     app.add_middleware(RequestIdMiddleware)
@@ -171,5 +181,7 @@ def create_app(
     app.include_router(reports_router)
     app.include_router(enterprise_router)
     app.include_router(public_api_router)
+    app.include_router(mcp_router)
+    app.include_router(schedules_router)
     app.include_router(deepseek_router)
     return app

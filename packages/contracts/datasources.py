@@ -31,6 +31,21 @@ class MySqlConnectionConfig(BaseModel):
     connect_timeout_seconds: int = Field(default=10, ge=1, le=30)
 
 
+class PostgresConnectionConfig(BaseModel):
+    """PostgreSQL 连接白名单；只允许主机、端口、库名、用户名与 TLS。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    host: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.:-]+$")
+    port: int = Field(default=5432, ge=1, le=65535)
+    database: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f/\\]+$")
+    username: str = Field(min_length=1, max_length=128)
+    tls: bool = True
+    connect_timeout_seconds: int = Field(default=10, ge=1, le=30)
+
+
+ConnectionConfig = MySqlConnectionConfig | PostgresConnectionConfig
+
+
 class DataSourceCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: SecretStr = Field(min_length=1, max_length=4096)
@@ -40,15 +55,15 @@ class DataSourceConnectionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
-    type: Literal["mysql"] = "mysql"
-    config: MySqlConnectionConfig
+    type: Literal["mysql", "postgres"] = "mysql"
+    config: ConnectionConfig
     credentials: DataSourceCredentials
 
 
 class DataSourceConnectionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_connection_revision: int = Field(ge=1)
-    config: MySqlConnectionConfig
+    config: ConnectionConfig
     credentials: DataSourceCredentials | None = None
 
 
@@ -116,7 +131,7 @@ class DataSourceRead(BaseModel):
     source_kind: Literal["file", "connection"] = "file"
     connection_revision: int = Field(default=0, ge=0)
     has_credentials: bool = False
-    connection_summary: MySqlConnectionConfig | None = None
+    connection_summary: ConnectionConfig | None = None
     mask_fields: list[str] = Field(default_factory=list)
     mask_fields_confirmed: bool = False
     schema_summary: SchemaSummaryRead | None = Field(

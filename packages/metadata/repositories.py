@@ -1011,6 +1011,7 @@ class RunRepository:
         connection_revision: int = 0,
         mask_fields: list[str] | None = None,
         context_evidence: list[dict[str, str]] | None = None,
+        actor_role: str | None = None,
     ) -> RunModel:
         """创建已解析身份的 queued Run，绝不写入密钥或完整模型配置。"""
 
@@ -1031,6 +1032,7 @@ class RunRepository:
             input_snapshot_ref=input_snapshot_ref,
             mask_fields_json=sorted(set(mask_fields or [])),
             context_evidence_json=context_evidence,
+            actor_role=actor_role,
             run_timeout_seconds=run_timeout_seconds,
             final_output_mode=final_output_mode,
             model_capability_fingerprint=model_capability_fingerprint,

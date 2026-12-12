@@ -36,6 +36,8 @@ from contracts.datasources import (
     DataSourceMaskFieldsUpdate,
     DataSourceRead,
     DataSourceTypeDescriptor,
+    MySqlConnectionConfig,
+    PostgresConnectionConfig,
     SchemaSummaryRead,
     SqlExecutionRead,
     TableDataRead,
@@ -64,6 +66,27 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_STORED_FILENAMES = {
+    "csv": "source.csv",
+    "sqlite": "source.sqlite",
+    "duckdb": "source.duckdb",
+    "excel": "source.xlsx",
+}
+
+
+def _connection_summary(model: DataSourceModel):
+    """按数据源类型解析连接配置，避免 MySQL 与 PostgreSQL 互相误判。"""
+
+    if model.source_kind != "connection" or not model.connection_config_json:
+        return None
+    config_type = (
+        PostgresConnectionConfig if model.type == "postgres" else MySqlConnectionConfig
+    )
+    try:
+        return config_type.model_validate(model.connection_config_json)
+    except ValueError:
+        return None
+
 
 def to_data_source_read(model: DataSourceModel) -> DataSourceRead:
     """把内部 DataSource 模型转换为不含实际文件路径的 API 投影。"""
@@ -78,9 +101,7 @@ def to_data_source_read(model: DataSourceModel) -> DataSourceRead:
         source_kind=model.source_kind,
         connection_revision=model.connection_revision,
         has_credentials=model.credential_ref is not None,
-        connection_summary=model.connection_config_json
-        if model.source_kind == "connection"
-        else None,
+        connection_summary=_connection_summary(model),
         mask_fields=list(model.mask_fields_json or []),
         mask_fields_confirmed=model.mask_fields_confirmed,
         schema_summary=(
@@ -169,7 +190,7 @@ class DataSourceService:
             )
 
         datasource_id = make_id("datasource")
-        stored_filename = "source.csv" if descriptor.type.value == "csv" else "source.sqlite"
+        stored_filename = _STORED_FILENAMES.get(descriptor.type.value, "source.csv")
         source_ref = f"{datasource_id}/{stored_filename}"
         source_path = self._source_path(source_ref, require_exists=False)
         try:
@@ -464,6 +485,13 @@ class DataSourceService:
         """认领后台重建；完成版本仍必须经状态对账后才发布到 DataSource。"""
 
         model = await self._get_readable_model(datasource_id)
+        descriptor = get_type_descriptor(model.type)
+        if not descriptor.capabilities.get("datalink", False):
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                "该数据源类型暂不支持构建语义图谱",
+                status_code=422,
+            )
         if model.source_kind == "connection" and model.status not in {
             "schema_ready",
             "ready",

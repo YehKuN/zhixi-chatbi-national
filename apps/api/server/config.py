@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     default_query_limit: int = Field(default=100, alias="DEFAULT_QUERY_LIMIT")
     max_query_limit: int = Field(default=500, alias="MAX_QUERY_LIMIT")
     query_timeout_seconds: int = Field(default=15, alias="QUERY_TIMEOUT_SECONDS")
+    scheduler_enabled: bool = Field(default=True, alias="SCHEDULER_ENABLED")
+    scheduler_interval_seconds: int = Field(
+        default=60, ge=10, le=3600, alias="SCHEDULER_INTERVAL_SECONDS"
+    )
     max_upload_mb: int = Field(default=100, alias="MAX_UPLOAD_MB")
     langsmith_tracing: bool | None = Field(default=None, alias="LANGSMITH_TRACING")
     langsmith_endpoint: str | None = Field(default=None, alias="LANGSMITH_ENDPOINT")

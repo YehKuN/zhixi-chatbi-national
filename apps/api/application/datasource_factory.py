@@ -9,6 +9,7 @@ from data_gateway import AdapterRegistry, DataGateway
 from metadata.repositories import ArtifactRepository, DataSourceRepository, SqlAuditRepository
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from application.access_policy import AccessPolicyResolver
 from application.artifacts import ArtifactStore
 from application.datalink_client import DataLinkClient, DataLinkManagementPort
 from application.datasources import DataSourceService
@@ -27,6 +28,7 @@ def build_datasource_service(
     run_lifecycle: RunLifecycleCoordinator | None = None,
     cipher: SecretCipher | None = None,
     enterprise_id: str | None = None,
+    access_role: str | None = None,
 ) -> DataSourceService:
     """创建唯一的数据源服务组合，供 HTTP 和固定分析 Run 共同使用。"""
 
@@ -39,6 +41,11 @@ def build_datasource_service(
         default_query_limit=settings.default_query_limit,
         max_query_limit=settings.max_query_limit,
         query_timeout_seconds=settings.query_timeout_seconds,
+        access_resolver=AccessPolicyResolver(
+            db,
+            enterprise_id=enterprise_id,
+            role=access_role,
+        ),
     )
     return DataSourceService(
         DataSourceRepository(db),

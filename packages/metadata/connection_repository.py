@@ -23,12 +23,13 @@ class ConnectionRepository:
         credential_ref: str,
         fingerprint: str,
         enterprise_id: str | None = None,
+        source_type: str = "mysql",
     ) -> DataSourceModel:
         model = DataSourceModel(
             id=datasource_id,
             name=name,
             description=description,
-            type="mysql",
+            type=source_type,
             enterprise_id=enterprise_id,
             source_kind="connection",
             connection_config_json=config,

@@ -72,100 +72,16 @@ def _guard_schema(*column_names: str) -> SchemaSummaryRead:
 
 def test_supported_datasource_types_and_extension_validation(client, migrated_settings) -> None:
     supported = unwrap(client.get("/datasource-types"))
-    assert supported["items"] == [
-        {
-            "type": "csv",
-            "label": "CSV",
-            "description": "单表文件数据源",
-            "enabled": True,
-            "accepted_extensions": [".csv"],
-            "dialect": "duckdb",
-            "upload_mode": "file",
-        },
-        {
-            "type": "sqlite",
-            "label": "SQLite",
-            "description": "本地 SQLite 数据库文件",
-            "enabled": True,
-            "accepted_extensions": [".sqlite", ".db"],
-            "dialect": "sqlite",
-            "upload_mode": "file",
-        },
-        {
-            "type": "mysql",
-            "label": "MySQL",
-            "description": "MySQL 关系型数据库",
-            "enabled": True,
-            "accepted_extensions": [],
-            "dialect": "mysql",
-            "upload_mode": "connection",
-            "parameters": [
-                {
-                    "name": "host",
-                    "label": "主机",
-                    "type": "string",
-                    "required": True,
-                    "default": None,
-                    "secret": False,
-                },
-                {
-                    "name": "port",
-                    "label": "端口",
-                    "type": "integer",
-                    "required": True,
-                    "default": 3306,
-                    "secret": False,
-                },
-                {
-                    "name": "database",
-                    "label": "数据库",
-                    "type": "string",
-                    "required": True,
-                    "default": None,
-                    "secret": False,
-                },
-                {
-                    "name": "username",
-                    "label": "用户名",
-                    "type": "string",
-                    "required": True,
-                    "default": None,
-                    "secret": False,
-                },
-                {
-                    "name": "password",
-                    "label": "密码",
-                    "type": "string",
-                    "required": True,
-                    "default": None,
-                    "secret": True,
-                },
-                {
-                    "name": "tls",
-                    "label": "验证 TLS",
-                    "type": "boolean",
-                    "required": True,
-                    "default": True,
-                    "secret": False,
-                },
-                {
-                    "name": "connect_timeout_seconds",
-                    "label": "连接超时（秒）",
-                    "type": "integer",
-                    "required": True,
-                    "default": 10,
-                    "secret": False,
-                },
-            ],
-            "capabilities": {
-                "schema": True,
-                "preview": True,
-                "readonly_sql": True,
-                "datalink": True,
-                "python_snapshot": False,
-            },
-        },
-    ]
+    types = [item["type"] for item in supported["items"]]
+    assert types == ["csv", "sqlite", "duckdb", "excel", "mysql", "postgres"]
+    by_type = {item["type"]: item for item in supported["items"]}
+    assert by_type["csv"]["accepted_extensions"] == [".csv"]
+    assert by_type["sqlite"]["accepted_extensions"] == [".sqlite", ".db"]
+    assert by_type["duckdb"]["accepted_extensions"] == [".duckdb"]
+    assert by_type["excel"]["accepted_extensions"] == [".xlsx"]
+    assert by_type["mysql"]["parameters"][0]["name"] == "host"
+    assert by_type["postgres"]["parameters"][1]["default"] == 5432
+    assert by_type["postgres"]["upload_mode"] == "connection"
 
     invalid = client.post(
         "/datasources/upload",

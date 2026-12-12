@@ -134,6 +134,14 @@ const selectedUploadType = computed(
   () => enabledTypes.value.find((item) => item.type === uploadType.value) ?? null,
 );
 const isConnectionType = computed(() => selectedUploadType.value?.upload_mode === "connection");
+
+watch(selectedUploadType, (type) => {
+  if (!type || type.upload_mode !== "connection") return;
+  const portParam = type.parameters?.find((item) => item.name === "port");
+  if (portParam && typeof portParam.default === "number") {
+    connectionPort.value = portParam.default;
+  }
+});
 const canReadSchema = computed(() => {
   const status = selectedDatasource.value?.status;
   return status === "schema_ready" || status === "building_datalink" || status === "ready";
@@ -340,7 +348,7 @@ async function createConnection(): Promise<void> {
     actionError.value = "请填写连接名称、主机、数据库、用户名和密码";
     return;
   }
-  const result = await perform("connection", "创建 MySQL 连接失败", () =>
+  const result = await perform("connection", "创建数据库连接失败", () =>
     datasources.createConnection({
       name,
       description: uploadDescription.value.trim() || null,
@@ -714,7 +722,7 @@ watch(datalinkEntryQuery, () => {
 
         <div class="list-heading"><span>已保存数据源</span><small>{{ datasources.items.length }}</small></div>
         <div v-if="datasources.loading && datasources.items.length === 0" class="pane-empty">正在读取数据源...</div>
-        <div v-else-if="datasources.items.length === 0" class="pane-empty">还没有数据源。上传 CSV 或 SQLite 文件开始准备。</div>
+        <div v-else-if="datasources.items.length === 0" class="pane-empty">还没有数据源。上传 CSV、SQLite、DuckDB、Excel 文件，或连接 MySQL / PostgreSQL 开始准备。</div>
         <div v-else class="datasource-list">
           <button
             v-for="datasource in datasources.items"

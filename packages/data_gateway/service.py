@@ -11,6 +11,7 @@ from contracts.sensitive_fields import SensitiveFieldPolicy
 from contracts.status import DataSourceStatus, DataSourceType
 from metadata.models import DataSourceModel
 from metadata.repositories import SqlAuditRepository
+from sqlglot import exp
 
 from data_gateway.exceptions import (
     DataSourceCheckError,
@@ -21,9 +22,12 @@ from data_gateway.exceptions import (
 )
 from data_gateway.execute_errors import execute_failure_code, spec_for_code
 from data_gateway.registry import AdapterRegistry
+from data_gateway.row_policy import RowPolicyError, apply_row_filters
 from data_gateway.serialization import serialize_table_result
 from data_gateway.sql_guard import guard_sql
 from data_gateway.types import (
+    AccessResolverPort,
+    EffectiveAccess,
     GatewaySourceSnapshot,
     QueryCancelToken,
     RelationalSourceAccess,
@@ -47,6 +51,7 @@ class DataGateway:
         default_query_limit: int,
         max_query_limit: int,
         query_timeout_seconds: int,
+        access_resolver: AccessResolverPort | None = None,
     ) -> None:
         self.registry = registry
         self.audits = audits
@@ -55,8 +60,16 @@ class DataGateway:
         self.default_query_limit = default_query_limit
         self.max_query_limit = max_query_limit
         self.query_timeout_seconds = query_timeout_seconds
+        self.access_resolver = access_resolver
         self._query_adapters: dict[tuple[str, int, int, str | None, str], object] = {}
         self._query_adapters_lock = Lock()
+
+    async def effective_access(self, source: DataSourceModel) -> EffectiveAccess:
+        """解析当前请求的企业策略；未配置解析器时只使用数据源自身遮蔽清单。"""
+
+        if self.access_resolver is None:
+            return EffectiveAccess(mask_fields=frozenset(source.mask_fields_json or []))
+        return await self.access_resolver.effective(source)
 
     async def inspect(
         self, source: DataSourceModel, source_path: Path | SourceAccess
@@ -84,8 +97,14 @@ class DataGateway:
                 status_code=404,
             )
         adapter = self.registry.create(self._source_handle(source, source_path, schema=schema))
-        raw = await asyncio.to_thread(adapter.preview_table, table_name, min(limit, 50))
-        return serialize_table_result(raw, self._policy_for(source))
+        access = await self.effective_access(source)
+        if access.row_filters:
+            raw = await self._run_policy_preview(
+                adapter, schema.dialect, table_name, min(limit, 50), access, source
+            )
+        else:
+            raw = await asyncio.to_thread(adapter.preview_table, table_name, min(limit, 50))
+        return serialize_table_result(raw, self._policy_with(source, access))
 
     async def run_sql_readonly(
         self,
@@ -144,6 +163,47 @@ class DataGateway:
                 raise RuntimeError("Guard 拒绝结果缺少问题说明")
             raise SqlGuardBlockedError(issue, audit.id)
 
+        access = await self.effective_access(source)
+        scoped_sql = guard.normalized_sql or sql
+        if access.row_filters:
+            try:
+                scoped_sql = apply_row_filters(
+                    scoped_sql, dialect=dialect, filters=access.row_filters
+                )
+            except RowPolicyError as exc:
+                await self.audits.update(
+                    audit,
+                    status="blocked",
+                    blocked_reason_code="ROW_POLICY_INVALID",
+                    blocked_reason=exc.message,
+                )
+                raise AppError(
+                    ErrorCode.POLICY_INVALID,
+                    exc.message,
+                    status_code=403,
+                ) from None
+            if scoped_sql != (guard.normalized_sql or sql):
+                recheck = guard_sql(
+                    scoped_sql,
+                    dialect=dialect,
+                    schema=schema,
+                    default_limit=effective_default_limit,
+                    max_limit=effective_max_limit,
+                )
+                if not recheck.allowed:
+                    await self.audits.update(
+                        audit,
+                        status="blocked",
+                        blocked_reason_code=recheck.reason_code,
+                        blocked_reason=recheck.reason,
+                    )
+                    raise AppError(
+                        ErrorCode.POLICY_INVALID,
+                        "数据访问策略与查询不兼容",
+                        status_code=403,
+                    )
+                scoped_sql = recheck.normalized_sql or scoped_sql
+
         if token.is_cancelled():
             await self._mark_canceled(audit, guard=guard)
             raise QueryCanceledError("查询已取消")
@@ -151,7 +211,7 @@ class DataGateway:
         await self.audits.update(
             audit,
             status="running",
-            normalized_sql=guard.normalized_sql,
+            normalized_sql=scoped_sql,
             statement_type=guard.statement_type,
             referenced_tables_json=guard.referenced_tables,
         )
@@ -170,7 +230,7 @@ class DataGateway:
             adapter = self._adapter_for_query(source, source_path, schema)
             raw = await asyncio.to_thread(
                 adapter.run_sql,
-                guard.normalized_sql or sql,
+                scoped_sql,
                 effective_timeout_seconds,
                 token,
             )
@@ -219,7 +279,7 @@ class DataGateway:
         if token.is_cancelled():
             await self._mark_canceled(audit, guard=guard, elapsed_ms=_elapsed_ms(started_at))
             raise QueryCanceledError("查询已取消")
-        result = serialize_table_result(raw, self._policy_for(source))
+        result = serialize_table_result(raw, self._policy_with(source, access))
         elapsed_ms = _elapsed_ms(started_at)
         try:
             artifact_id = await self.artifacts.create_table_artifact(
@@ -252,6 +312,55 @@ class DataGateway:
             audit_log_id=audit.id,
             artifact_id=artifact_id,
             elapsed_ms=elapsed_ms,
+        )
+
+    async def _run_policy_preview(
+        self,
+        adapter,
+        dialect: str,
+        table_name: str,
+        limit: int,
+        access: EffectiveAccess,
+        source: DataSourceModel,
+    ) -> object:
+        """预览也要执行行级策略，避免通过预览绕过过滤。"""
+
+        quoted = exp.to_identifier(table_name).sql(dialect=dialect)
+        original = f"SELECT * FROM {quoted} LIMIT {limit}"
+        try:
+            scoped = apply_row_filters(original, dialect=dialect, filters=access.row_filters)
+        except RowPolicyError as exc:
+            raise AppError(ErrorCode.POLICY_INVALID, exc.message, status_code=403) from None
+        if scoped != original:
+            schema = self._schema_for_ready_source(source)
+            guard = guard_sql(
+                scoped,
+                dialect=dialect,
+                schema=schema,
+                default_limit=limit,
+                max_limit=self.max_query_limit,
+            )
+            if not guard.allowed:
+                raise AppError(
+                    ErrorCode.POLICY_INVALID,
+                    "数据访问策略与预览不兼容",
+                    status_code=403,
+                )
+            scoped = guard.normalized_sql or scoped
+        return await asyncio.to_thread(
+            adapter.run_sql, scoped, self.query_timeout_seconds, QueryCancelToken()
+        )
+
+    @staticmethod
+    def _policy_with(
+        source: DataSourceModel,
+        access: EffectiveAccess,
+    ) -> SensitiveFieldPolicy:
+        """数据源自身遮蔽清单与企业策略遮蔽列合并后统一生效。"""
+
+        return SensitiveFieldPolicy(
+            mask_fields=frozenset(source.mask_fields_json or []) | access.mask_fields,
+            confirmed=source.mask_fields_confirmed,
         )
 
     def _adapter_for_query(
@@ -321,15 +430,6 @@ class DataGateway:
                 status_code=409,
             )
         return SchemaSummaryRead.model_validate(source.schema_cache_json)
-
-    @staticmethod
-    def _policy_for(source: DataSourceModel) -> SensitiveFieldPolicy:
-        """每个查询都读取 DataSource 已保存的显式遮蔽配置快照。"""
-
-        return SensitiveFieldPolicy(
-            mask_fields=frozenset(source.mask_fields_json or []),
-            confirmed=source.mask_fields_confirmed,
-        )
 
     def _source_handle(
         self,

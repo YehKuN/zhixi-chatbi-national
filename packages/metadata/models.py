@@ -329,6 +329,7 @@ class RunModel(TimestampMixin, Base):
     datalink_graph_version: Mapped[str | None] = mapped_column(String(120))
     input_snapshot_ref: Mapped[str | None] = mapped_column(String(500))
     mask_fields_json: Mapped[list[str] | None] = mapped_column(JSON)
+    actor_role: Mapped[str | None] = mapped_column(String(32))
     context_evidence_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     run_timeout_seconds: Mapped[int | None] = mapped_column(Integer)
     final_output_mode: Mapped[str | None] = mapped_column(String(30))
@@ -608,6 +609,134 @@ class ApiKeyModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class DataAccessPolicyModel(TimestampMixin, Base):
+    """企业数据访问策略：按角色定义行级过滤与列级遮蔽。
+
+    datasource_id 为空表示对企业内所有数据源生效；table_name 为空表示该数据源所有表。
+    """
+
+    __tablename__ = "data_access_policies"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('enterprise_admin', 'analyst', 'viewer')",
+            name="ck_data_access_policies_role",
+        ),
+        Index("ix_data_access_policies_scope", "enterprise_id", "role"),
+        Index("ix_data_access_policies_datasource", "datasource_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    datasource_id: Mapped[str | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="CASCADE")
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    table_name: Mapped[str | None] = mapped_column(String(200))
+    row_filter: Mapped[str | None] = mapped_column(Text)
+    mask_columns_json: Mapped[list[str] | None] = mapped_column(JSON)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class MetricGrantModel(TimestampMixin, Base):
+    """指标级权限：存在授权记录时，只有 allowed=true 的指标对角色可见。"""
+
+    __tablename__ = "metric_grants"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('enterprise_admin', 'analyst', 'viewer')",
+            name="ck_metric_grants_role",
+        ),
+        Index("ix_metric_grants_scope", "enterprise_id", "role", "datasource_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    datasource_id: Mapped[str | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="CASCADE")
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    metric_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    allowed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class McpServerModel(TimestampMixin, Base):
+    """通用 MCP 服务登记；凭据只保存环境变量名，不落库、不进日志。"""
+
+    __tablename__ = "mcp_servers"
+    __table_args__ = (
+        CheckConstraint(
+            "timeout_seconds >= 1 AND timeout_seconds <= 60",
+            name="ck_mcp_servers_timeout",
+        ),
+        Index("ix_mcp_servers_enterprise", "enterprise_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str | None] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(500), nullable=False)
+    allowed_tools_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    timeout_seconds: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    auth_env_key: Mapped[str | None] = mapped_column(String(120))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class ScheduledJobModel(TimestampMixin, Base):
+    """企业定时任务：异常扫描或自动周报。"""
+
+    __tablename__ = "scheduled_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('anomaly_scan', 'weekly_report')",
+            name="ck_scheduled_jobs_kind",
+        ),
+        Index("ix_scheduled_jobs_enterprise", "enterprise_id"),
+        Index("ix_scheduled_jobs_next_run", "enabled", "next_run_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    datasource_id: Mapped[str | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    schedule_spec: Mapped[str] = mapped_column(String(64), nullable=False)
+    config_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class ScheduleRunModel(Base):
+    """一次定时任务的执行记录：结论快照与可复制的 Markdown 周报。"""
+
+    __tablename__ = "schedule_runs"
+    __table_args__ = (Index("ix_schedule_runs_job", "job_id", "started_at"),)
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("scheduled_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    summary_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    markdown: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    error_message: Mapped[str | None] = mapped_column(Text)
 
 
 class RunDatalinkConsumptionModel(Base):

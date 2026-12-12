@@ -6,7 +6,12 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from contracts.datalink import DataLinkConnectionGrantConsumeRequest, DataLinkConnectionGrantRead
-from contracts.datasources import DataSourceConnectionCreate, DataSourceConnectionUpdate
+from contracts.datasources import (
+    DataSourceConnectionCreate,
+    DataSourceConnectionUpdate,
+    MySqlConnectionConfig,
+    PostgresConnectionConfig,
+)
 from contracts.errors import AppError, ErrorCode
 from contracts.ids import make_id
 from metadata.connection_repository import ConnectionRepository
@@ -18,6 +23,12 @@ from application.secret_cipher import SecretCipher
 
 def _fingerprint(config: dict) -> str:
     return hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+
+
+def _config_type(source_type: str):
+    if source_type == "postgres":
+        return PostgresConnectionConfig
+    return MySqlConnectionConfig
 
 
 class ConnectionService:
@@ -33,7 +44,8 @@ class ConnectionService:
         secret = await self.secrets.create(
             self.cipher.encrypt(payload.credentials.password.get_secret_value())
         )
-        config = payload.config.model_dump(mode="json")
+        config_type = _config_type(payload.type)
+        config = config_type.model_validate(payload.config.model_dump()).model_dump(mode="json")
         return await self.repository.create(
             datasource_id=make_id("datasource"),
             name=payload.name,
@@ -42,6 +54,7 @@ class ConnectionService:
             credential_ref=secret.id,
             fingerprint=_fingerprint(config),
             enterprise_id=enterprise_id,
+            source_type=payload.type,
         )
 
     async def update(
@@ -50,7 +63,8 @@ class ConnectionService:
         if not await self.repository.lock_current(model.id, payload.expected_connection_revision):
             raise AppError(ErrorCode.HEAD_STALE, "连接已变化，请刷新后重试", status_code=409)
         await self.sources.db.refresh(model)
-        config = payload.config.model_dump(mode="json")
+        config_type = _config_type(model.type)
+        config = config_type.model_validate(payload.config.model_dump()).model_dump(mode="json")
         changed = config != model.connection_config_json or payload.credentials is not None
         if not changed:
             return model

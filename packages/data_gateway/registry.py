@@ -5,8 +5,15 @@ from contracts.errors import AppError, ErrorCode
 from contracts.status import DataSourceType
 
 from data_gateway.adapters import CsvAdapter, SqliteAdapter
+from data_gateway.duckdb_adapter import DuckDbAdapter
+from data_gateway.excel_adapter import ExcelAdapter
 from data_gateway.mysql_adapter import MySqlAdapter
+from data_gateway.postgres_adapter import PostgresAdapter
 from data_gateway.types import DataSourceAdapter, SourceHandle
+
+_FILE_CAPABILITIES = dict(
+    schema=True, preview=True, readonly_sql=True, datalink=False, python_snapshot=False
+)
 
 _TYPE_DESCRIPTORS = (
     DataSourceTypeDescriptor(
@@ -34,6 +41,26 @@ _TYPE_DESCRIPTORS = (
         ),
     ),
     DataSourceTypeDescriptor(
+        type=DataSourceType.DUCKDB,
+        label="DuckDB",
+        description="DuckDB 数据库文件（只读打开）",
+        enabled=True,
+        accepted_extensions=[".duckdb"],
+        dialect="duckdb",
+        upload_mode="file",
+        capabilities=dict(_FILE_CAPABILITIES),
+    ),
+    DataSourceTypeDescriptor(
+        type=DataSourceType.EXCEL,
+        label="Excel",
+        description="Excel 工作簿（首个工作表）",
+        enabled=True,
+        accepted_extensions=[".xlsx"],
+        dialect="duckdb",
+        upload_mode="file",
+        capabilities=dict(_FILE_CAPABILITIES),
+    ),
+    DataSourceTypeDescriptor(
         type=DataSourceType.MYSQL,
         label="MySQL",
         description="MySQL 关系型数据库",
@@ -54,6 +81,29 @@ _TYPE_DESCRIPTORS = (
         ],
         capabilities=dict(
             schema=True, preview=True, readonly_sql=True, datalink=True, python_snapshot=False
+        ),
+    ),
+    DataSourceTypeDescriptor(
+        type=DataSourceType.POSTGRES,
+        label="PostgreSQL",
+        description="PostgreSQL 关系型数据库（public Schema，只读）",
+        enabled=True,
+        accepted_extensions=[],
+        dialect="postgres",
+        upload_mode="connection",
+        parameters=[
+            dict(name="host", label="主机"),
+            dict(name="port", label="端口", type="integer", default=5432),
+            dict(name="database", label="数据库"),
+            dict(name="username", label="用户名"),
+            dict(name="password", label="密码", secret=True),
+            dict(name="tls", label="验证 TLS", type="boolean", default=True),
+            dict(
+                name="connect_timeout_seconds", label="连接超时（秒）", type="integer", default=10
+            ),
+        ],
+        capabilities=dict(
+            schema=True, preview=True, readonly_sql=True, datalink=False, python_snapshot=False
         ),
     ),
 )
@@ -86,8 +136,14 @@ class AdapterRegistry:
             return CsvAdapter(source)
         if source.datasource_type is DataSourceType.SQLITE:
             return SqliteAdapter(source)
+        if source.datasource_type is DataSourceType.DUCKDB:
+            return DuckDbAdapter(source)
+        if source.datasource_type is DataSourceType.EXCEL:
+            return ExcelAdapter(source)
         if source.datasource_type is DataSourceType.MYSQL:
             return MySqlAdapter(source)
+        if source.datasource_type is DataSourceType.POSTGRES:
+            return PostgresAdapter(source)
         raise AppError(
             ErrorCode.UNSUPPORTED_FILE_TYPE,
             "不支持的文件类型",

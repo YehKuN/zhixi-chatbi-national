@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contracts.datasources import DataSourceRead
+from contracts.errors import AppError, ErrorCode
 from contracts.semantic import (
     CompiledSemanticQuery,
     ContextPack,
@@ -23,6 +24,7 @@ from semantic.loader import SemanticCatalogRegistry
 from semantic.parser import parse_question
 
 from application.datasources import DataSourceService
+from application.metric_permissions import MetricPermissionResolver
 
 
 class SemanticService:
@@ -34,19 +36,53 @@ class SemanticService:
         registry: SemanticCatalogRegistry,
         *,
         query_timeout_seconds: int = 15,
+        metric_grants: MetricPermissionResolver | None = None,
     ) -> None:
         self._datasources = datasources
         self._registry = registry
         self._query_timeout_seconds = query_timeout_seconds
+        self._metric_grants = metric_grants
+
+    async def _allowed_metrics(self, datasource_id: str) -> frozenset[str] | None:
+        if self._metric_grants is None:
+            return None
+        return await self._metric_grants.allowed_metrics(datasource_id)
+
+    def _scoped_catalog(
+        self, catalog: SemanticCatalog, allowed: frozenset[str] | None
+    ) -> SemanticCatalog:
+        """按角色指标白名单裁剪目录；白名单为空表示不限制。"""
+
+        if allowed is None:
+            return catalog
+        metrics = [item for item in catalog.metrics if item.id in allowed]
+        if not metrics:
+            return catalog.model_copy(update={"metrics": catalog.metrics[:1]})
+        return catalog.model_copy(update={"metrics": metrics})
+
+    def _ensure_metrics_allowed(
+        self, metrics: list[str], allowed: frozenset[str] | None
+    ) -> None:
+        if allowed is None:
+            return
+        forbidden = [metric for metric in metrics if metric not in allowed]
+        if forbidden:
+            raise AppError(
+                ErrorCode.METRIC_FORBIDDEN,
+                "当前角色无权访问该指标",
+                status_code=403,
+                details={"metrics": forbidden},
+            )
 
     async def catalog(self, datasource_id: str) -> SemanticCatalogRead:
-        _, catalog = await self._resolve(datasource_id)
+        _, catalog, allowed = await self._resolve(datasource_id)
+        scoped = self._scoped_catalog(catalog, allowed)
         return SemanticCatalogRead(
-            catalog_id=catalog.id,
-            name=catalog.name,
-            version=catalog.version,
-            model_table=catalog.model.table,
-            time_dimension=catalog.model.time_dimension,
+            catalog_id=scoped.id,
+            name=scoped.name,
+            version=scoped.version,
+            model_table=scoped.model.table,
+            time_dimension=scoped.model.time_dimension,
             metrics=[
                 MetricExplanation(
                     id=item.id,
@@ -58,7 +94,7 @@ class SemanticService:
                     unit=item.unit,
                     owner=item.owner,
                 )
-                for item in catalog.metrics
+                for item in scoped.metrics
             ],
             dimensions=[
                 DimensionExplanation(
@@ -67,7 +103,7 @@ class SemanticService:
                     type=item.type,
                     format=item.format,
                 )
-                for item in catalog.dimensions
+                for item in scoped.dimensions
             ],
         )
 
@@ -80,23 +116,24 @@ class SemanticService:
     ) -> ContextPack:
         """构建 Context Pack；只读目录与 Schema，不执行查询。"""
 
-        source, catalog = await self._resolve(datasource_id)
+        source, catalog, allowed = await self._resolve(datasource_id)
         parsed = parse_question(question, catalog)
         return build_context_pack(
             question,
-            catalog,
+            self._scoped_catalog(catalog, allowed),
             parsed=parsed,
             schema=source.schema_summary,
             max_tokens=max_tokens,
         )
 
     async def parse(self, datasource_id: str, question: str) -> SemanticParseResult:
-        source, catalog = await self._resolve(datasource_id)
+        source, catalog, allowed = await self._resolve(datasource_id)
         if source.schema_summary is None:
             raise SemanticCatalogNotFound()
         result = parse_question(question, catalog)
         if result.query is None:
             return result
+        self._ensure_metrics_allowed(list(result.query.metrics), allowed)
         try:
             compile_semantic_query(
                 catalog,
@@ -114,9 +151,10 @@ class SemanticService:
         return result
 
     async def compile(self, datasource_id: str, mql: MQLQuery) -> CompiledSemanticQuery:
-        source, catalog = await self._resolve(datasource_id)
+        source, catalog, allowed = await self._resolve(datasource_id)
         if source.schema_summary is None:
             raise SemanticCatalogNotFound()
+        self._ensure_metrics_allowed(list(mql.metrics), allowed)
         return compile_semantic_query(
             catalog,
             mql,
@@ -131,9 +169,10 @@ class SemanticService:
         *,
         max_rows: int | None = None,
     ) -> SemanticQueryRead:
-        source, catalog = await self._resolve(datasource_id)
+        source, catalog, allowed = await self._resolve(datasource_id)
         if source.schema_summary is None:
             raise SemanticCatalogNotFound()
+        self._ensure_metrics_allowed(list(mql.metrics), allowed)
         if max_rows is not None:
             mql = mql.model_copy(update={"limit": min(mql.limit, max_rows)})
         compiled = compile_semantic_query(
@@ -176,9 +215,12 @@ class SemanticService:
         result = await self.query(datasource_id, parsed.query)
         return format_semantic_answer(result), result
 
-    async def _resolve(self, datasource_id: str) -> tuple[DataSourceRead, SemanticCatalog]:
+    async def _resolve(
+        self, datasource_id: str
+    ) -> tuple[DataSourceRead, SemanticCatalog, frozenset[str] | None]:
         source = await self._datasources.get(datasource_id)
         if source.schema_summary is None:
             raise SemanticCatalogNotFound()
         catalog = self._registry.match(source.schema_summary)
-        return source, catalog
+        allowed = await self._allowed_metrics(datasource_id)
+        return source, catalog, allowed

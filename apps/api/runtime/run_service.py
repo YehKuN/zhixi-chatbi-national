@@ -44,6 +44,7 @@ class RunService:
         schedule: RunScheduler,
         request_cancel: RunCanceler | None = None,
         enterprise_id: str | None = None,
+        actor_role: str | None = None,
     ) -> None:
         self._db = db
         self._resolver = resolver
@@ -51,6 +52,7 @@ class RunService:
         self._schedule = schedule
         self._request_cancel = request_cancel or (lambda _run_id: False)
         self._enterprise_id = enterprise_id
+        self._actor_role = actor_role
 
     async def create(self, session_id: str, payload: RunCreate) -> RunCreateAccepted:
         """原子创建消息、Run 与 queued 事件，成功提交后才通知并排入后台。"""
@@ -121,6 +123,7 @@ class RunService:
                     input_snapshot_ref=execution.run_context.input_snapshot_ref,
                     mask_fields=execution.run_context.mask_fields,
                     context_evidence=[item.model_dump() for item in evidence] or None,
+                    actor_role=self._actor_role,
                 )
                 message = await messages.create(
                     session_id=session.id,

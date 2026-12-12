@@ -2,7 +2,7 @@
 
 from pathlib import Path, PurePosixPath
 
-from contracts.datasources import MySqlConnectionConfig
+from contracts.datasources import MySqlConnectionConfig, PostgresConnectionConfig
 from data_gateway.exceptions import DataSourceCheckError
 from data_gateway.types import FileSourceAccess, RelationalSourceAccess, SourceAccess
 from metadata.models import DataSourceModel
@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from application.secret_cipher import SecretCipher
 
-CONNECTION_CONFIG = {"mysql": MySqlConnectionConfig}
+CONNECTION_CONFIG = {
+    "mysql": MySqlConnectionConfig,
+    "postgres": PostgresConnectionConfig,
+}
 
 
 async def resolve_source_access(

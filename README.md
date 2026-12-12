@@ -377,7 +377,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **885 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试、8 项策略/授权/MCP/调度与新数据源测试），前端 Vitest **44 个文件 / 304 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **885 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试、8 项策略/授权/MCP/调度与新数据源测试），前端 Vitest **45 个文件 / 306 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 
@@ -416,5 +416,5 @@ npm run build
 
 ## 版本
 
-V2.5-National · 2026-12-12 · 国赛开发版（在 V2.4 基础上新增 P1-2 企业治理与 P2 生态出口：三角色、月度配额、审计导出、API Key、`/v1` 开放接口、行/列策略、指标授权、MCP 客户端、定时告警与周报、DuckDB/Excel/PostgreSQL 数据源；V2.5 已同步生产并完成线上验收）
+V2.5-National · 2026-12-12 · 国赛开发版（在 V2.4 基础上新增 P1-2 企业治理与 P2 生态出口：三角色、月度配额、审计导出、API Key、`/v1` 开放接口、行/列策略、指标授权、MCP 客户端、定时告警与周报、DuckDB/Excel/PostgreSQL 数据源；V2.5 已同步生产并完成线上验收。2026-12-12 热修复：入口 HTML 改为 `no-store`，路由对 chunk 加载失败做一次性自愈刷新）
 

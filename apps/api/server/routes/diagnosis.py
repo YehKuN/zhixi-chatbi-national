@@ -14,10 +14,14 @@ from contracts.diagnosis import (
 )
 from fastapi import APIRouter, Depends, Request
 
-from server.dependencies import get_diagnosis_intent_service, get_diagnosis_service
+from server.dependencies import (
+    get_diagnosis_intent_service,
+    get_diagnosis_service,
+    require_write_role,
+)
 from server.responses import success_response
 
-router = APIRouter(tags=["diagnosis"])
+router = APIRouter(tags=["diagnosis"], dependencies=[Depends(require_write_role)])
 DiagnosisServiceDep = Annotated[DiagnosisService, Depends(get_diagnosis_service)]
 DiagnosisIntentDep = Annotated[DiagnosisIntentService, Depends(get_diagnosis_intent_service)]
 

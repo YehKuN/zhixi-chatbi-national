@@ -454,6 +454,10 @@ async function activateModel(modelId: string): Promise<void> {
 async function submitQuestion(): Promise<void> {
   const text = question.value.trim();
   if (text.length === 0 || busy.value) return;
+  if (!auth.canWrite) {
+    actionError.value = "当前身份为查看者，只能浏览已有分析，不能发起新的问数。";
+    return;
+  }
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     actionError.value = "请先在数据资产中连接并确认一个可分析的数据源。";

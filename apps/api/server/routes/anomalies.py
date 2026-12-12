@@ -9,10 +9,10 @@ from contracts.anomalies import AnomalyScanRead, AnomalyScanRequest
 from contracts.api import ApiEnvelope
 from fastapi import APIRouter, Depends, Request
 
-from server.dependencies import get_anomaly_service
+from server.dependencies import get_anomaly_service, require_write_role
 from server.responses import success_response
 
-router = APIRouter(tags=["anomalies"])
+router = APIRouter(tags=["anomalies"], dependencies=[Depends(require_write_role)])
 AnomalyServiceDep = Annotated[AnomalyService, Depends(get_anomaly_service)]
 
 

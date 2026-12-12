@@ -28,9 +28,15 @@ export const useAuthStore = defineStore("auth", () => {
   const isAuthenticated = computed(() => token.value !== null);
   const roleLabel = computed(() => {
     if (user.value?.role === "enterprise_admin") return "企业管理员";
-    if (user.value?.role === "employee") return "企业职工";
+    if (user.value?.role === "analyst") return "分析师";
+    if (user.value?.role === "viewer") return "查看者";
     return "未登录";
   });
+  /** 查看者只读：可以浏览，不能新建分析或修改企业资源。 */
+  const canWrite = computed(
+    () => user.value?.role === "enterprise_admin" || user.value?.role === "analyst",
+  );
+  const isEnterpriseAdmin = computed(() => user.value?.role === "enterprise_admin");
   const avatarText = computed(() => {
     const name = user.value?.display_name?.trim();
     return name ? name.slice(0, 1).toUpperCase() : "?";
@@ -115,6 +121,8 @@ export const useAuthStore = defineStore("auth", () => {
     expiresAt,
     isAuthenticated,
     roleLabel,
+    canWrite,
+    isEnterpriseAdmin,
     avatarText,
     login,
     registerEnterprise,

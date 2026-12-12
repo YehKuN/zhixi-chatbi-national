@@ -15,8 +15,9 @@ from contracts.auth import (
     LoginRequest,
     UserRead,
 )
+from contracts.enterprise import ApiKeyCreate, ApiKeyCreatedRead, ApiKeyRead
 from contracts.errors import AppError, ErrorCode
-from metadata.models import AuthSessionModel, EnterpriseModel, UserModel
+from metadata.models import ApiKeyModel, AuthSessionModel, EnterpriseModel, UserModel
 from metadata.repositories import AuthRepository
 
 _ENTERPRISE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -71,7 +72,9 @@ class AuthContext:
 
     user: UserModel
     enterprise: EnterpriseModel
-    session: AuthSessionModel
+    session: AuthSessionModel | None = None
+    api_key_id: str | None = None
+    api_key_scopes: tuple[str, ...] = ()
 
 
 def _hash_token(token: str) -> str:
@@ -114,12 +117,26 @@ def enterprise_read(model: EnterpriseModel) -> EnterpriseRead:
 
 
 def user_read(model: UserModel) -> UserRead:
+    role = "analyst" if model.role == "employee" else model.role
     return UserRead(
         id=model.id,
         username=model.username,
         display_name=model.display_name,
-        role=model.role,  # type: ignore[arg-type]
+        role=role,  # type: ignore[arg-type]
         created_at=_ensure_aware(model.created_at),
+    )
+
+
+def _api_key_read(model: ApiKeyModel) -> ApiKeyRead:
+    return ApiKeyRead(
+        id=model.id,
+        name=model.name,
+        prefix=model.prefix,
+        scopes=list(model.scopes_json or []),  # type: ignore[arg-type]
+        created_at=_ensure_aware(model.created_at),
+        last_used_at=model.last_used_at,
+        expires_at=model.expires_at,
+        revoked_at=model.revoked_at,
     )
 
 
@@ -213,7 +230,7 @@ class AuthService:
             enterprise_id=enterprise.id,
             username=username,
             display_name=payload.display_name.strip(),
-            role="employee",
+            role="analyst",
             password_hash=PasswordHasher.hash(payload.password),
         )
         return await self._issue_session(user, enterprise)
@@ -237,6 +254,8 @@ class AuthService:
         return await self._issue_session(user, enterprise)
 
     async def authenticate(self, token: str) -> AuthContext:
+        if token.startswith("zx_"):
+            return await self._authenticate_api_key(token)
         session = await self.repository.get_session_by_token_hash(_hash_token(token))
         now = datetime.now(UTC)
         if (
@@ -254,6 +273,73 @@ class AuthService:
         if enterprise is None or enterprise.status != "active":
             raise AppError(ErrorCode.AUTH_REQUIRED, "所属企业不可用", status_code=401)
         return AuthContext(user=user, enterprise=enterprise, session=session)
+
+    async def _authenticate_api_key(self, token: str) -> AuthContext:
+        """API Key 不允许替代登录会话执行管理动作，只继承所有者的业务角色。"""
+
+        api_key = await self.repository.get_api_key_by_hash(_hash_token(token))
+        now = datetime.now(UTC)
+        if (
+            api_key is None
+            or api_key.revoked_at is not None
+            or (
+                api_key.expires_at is not None
+                and _ensure_aware(api_key.expires_at) <= now
+            )
+        ):
+            raise AppError(
+                ErrorCode.AUTH_REQUIRED, "API Key 无效或已失效", status_code=401
+            )
+        user = await self.repository.get_user(api_key.created_by_user_id or "")
+        if user is None or user.status != "active":
+            raise AppError(ErrorCode.AUTH_REQUIRED, "API Key 所属账号不可用", status_code=401)
+        enterprise = await self.repository.get_enterprise(api_key.enterprise_id)
+        if enterprise is None or enterprise.status != "active":
+            raise AppError(ErrorCode.AUTH_REQUIRED, "API Key 所属企业不可用", status_code=401)
+        await self.repository.touch_api_key(api_key)
+        return AuthContext(
+            user=user,
+            enterprise=enterprise,
+            api_key_id=api_key.id,
+            api_key_scopes=tuple(api_key.scopes_json or ()),
+        )
+
+    async def create_api_key(
+        self,
+        *,
+        enterprise_id: str,
+        created_by_user_id: str,
+        payload: ApiKeyCreate,
+    ) -> ApiKeyCreatedRead:
+        plaintext = f"zx_{secrets.token_urlsafe(32)}"
+        model = await self.repository.create_api_key(
+            enterprise_id=enterprise_id,
+            name=payload.name.strip(),
+            prefix=plaintext[:12],
+            key_hash=_hash_token(plaintext),
+            scopes=list(dict.fromkeys(payload.scopes)),
+            created_by_user_id=created_by_user_id,
+            expires_at=payload.expires_at,
+        )
+        return ApiKeyCreatedRead(
+            **_api_key_read(model).model_dump(),
+            key=plaintext,
+        )
+
+    async def list_api_keys(self, enterprise_id: str) -> list[ApiKeyRead]:
+        models = await self.repository.list_api_keys(enterprise_id)
+        return [_api_key_read(model) for model in models]
+
+    async def revoke_api_key(self, enterprise_id: str, api_key_id: str) -> bool:
+        model = await self.repository.get_api_key(api_key_id)
+        if model is None or model.enterprise_id != enterprise_id:
+            raise AppError(
+                ErrorCode.API_KEY_NOT_FOUND,
+                "API Key 不存在",
+                status_code=404,
+            )
+        await self.repository.revoke_api_key(model)
+        return True
 
     async def logout(self, token: str) -> bool:
         session = await self.repository.get_session_by_token_hash(_hash_token(token))

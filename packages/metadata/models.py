@@ -535,6 +535,8 @@ class EnterpriseModel(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(20), default="active", server_default="active", nullable=False
     )
+    monthly_run_quota: Mapped[int | None] = mapped_column(Integer)
+    monthly_token_quota: Mapped[int | None] = mapped_column(Integer)
 
 
 class UserModel(TimestampMixin, Base):
@@ -543,7 +545,7 @@ class UserModel(TimestampMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "role IN ('enterprise_admin', 'employee')", name="ck_users_role"
+            "role IN ('enterprise_admin', 'analyst', 'viewer')", name="ck_users_role"
         ),
         Index("ix_users_enterprise_id", "enterprise_id"),
     )
@@ -573,6 +575,35 @@ class AuthSessionModel(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class ApiKeyModel(Base):
+    """企业 API Key；只保存 SHA-256 摘要，明文仅在创建响应中出现一次。"""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (
+        UniqueConstraint("key_hash", name="uq_api_keys_key_hash"),
+        Index("ix_api_keys_enterprise", "enterprise_id"),
+        Index("ix_api_keys_prefix", "prefix"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    scopes_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False

@@ -9,7 +9,7 @@ from application.datalink_versions import DataLinkVersionsService
 from contracts.datalink import DataLinkResolveCandidateRequest, DataLinkRestoreRequest
 from contracts.errors import AppError
 from fastapi import FastAPI
-from server.dependencies import get_datalink_versions_service
+from server.dependencies import get_datalink_versions_service, require_write_role
 from server.routes.datasources import router
 
 
@@ -260,6 +260,8 @@ async def test_registered_version_routes_preserve_shared_envelopes_and_publicati
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_datalink_versions_service] = lambda: service
+    # 本用例只验证路由信封与发布对账，不构造企业登录作用域。
+    app.dependency_overrides[require_write_role] = lambda: None
     prefix = "/datasources/source/datalink"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://main"

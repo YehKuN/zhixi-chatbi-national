@@ -151,6 +151,36 @@ POST /datasources/{id}/what-if            分组线性情景模拟
 
 当前目录包含示例销售订单、UCI 银行营销、UCI 在线商店三套认证目录；默认 `shadow`，不改变生产行为。
 
+### P1-2 企业治理（已实施）
+
+**三角色**：`enterprise_admin` / `analyst` / `viewer`。迁移 `0038_enterprise_ecosystem` 把历史 `employee` 归一为 `analyst` 并重建角色约束；查看者只能浏览会话、数据源、报告与用量，写接口统一返回 `403 ROLE_FORBIDDEN`；平台管理员可在管理台直接调整成员角色，最后一名企业管理员不可被降级。
+
+**月度配额**：`enterprises` 新增 `monthly_run_quota` / `monthly_token_quota`（留空即不限）。Run 创建前按企业自然月统计次数与 Token，超限返回 `429 QUOTA_EXCEEDED`，未配置配额的企业行为与之前完全一致。
+
+**企业用量与审计导出**：`GET /enterprise/usage` 返回本月 Run / Token / 成员数与剩余配额；`GET /enterprise/audit/export` 输出 Run 级 CSV（含状态、完成度、模型、Token、SQL 查询次数），最多 10,000 行，UTF-8 BOM，不导出 SQL 原文与模型凭据。
+
+**API Key**：管理员可为当前企业生成 `zx_` 前缀密钥，可限定 `read` / `write` 范围；服务端只保存 SHA-256 摘要与前 12 位前缀，明文仅创建时返回一次；撤销后立即失效，且 API Key 不能执行企业配置类写操作。
+
+**企业治理页**：`/enterprise` 展示本月用量、配额进度、审计导出与 API Key 列表；平台管理台 `/admin` 支持成员角色下拉调整与企业配额设置。
+
+### P2 生态出口（已实施）
+
+开放接口用同一套企业作用域与角色判定，外部系统可直接嵌入问数与结果读取：
+
+```text
+POST /v1/ask                        提交问数（可复用 session_id 或指定 datasource_id）
+GET  /v1/runs/{run_id}              查询 Run 状态与最终结果
+GET  /v1/runs/{run_id}/artifacts    列出图表 / 表格 / CSV 等产物
+GET  /enterprise/usage              企业本月用量与配额
+GET  /enterprise/audit/export       Run 级审计 CSV
+GET  /enterprise/api-keys           API Key 列表（仅管理员）
+POST /enterprise/api-keys           生成 API Key（明文只返回一次）
+DELETE /enterprise/api-keys/{id}    撤销 API Key
+```
+
+调用方式：`Authorization: Bearer <登录令牌>` 或 `X-API-Key: <zx_ 密钥>`。`POST /v1/ask` 返回 `202` 与 `run_id`，后续轮询 `GET /v1/runs/{run_id}` 直到 `succeeded` / `failed` / `canceled`，产物通过 `/v1/runs/{run_id}/artifacts` 获取。
+
+
 ## 界面预览
 
 | 经营驾驶舱 | 智能问数出图 |
@@ -205,17 +235,17 @@ DeepSeek Responses API    ← deepseek-flash（stream=true）
 **目录结构**
 
 ```text
-apps/web                 Vue 3 前端（8 个路由视图、44 个测试文件）
+apps/web                 Vue 3 前端（9 个路由视图、44 个测试文件）
 apps/api                 FastAPI 主服务（application / runtime / server）
 packages/agent_runtime   受控分析 Agent（状态机、合同、校验、上下文预算）
 packages/data_gateway    SQL 只读网关与连接器
 packages/contracts       跨层数据契约与 Run 事件
-packages/metadata        SQLAlchemy 模型与仓储（21 张表、37 个迁移）
+packages/metadata        SQLAlchemy 模型与仓储（22 张表、38 个迁移）
 services/datalink        语义图谱服务（REST + MCP）
 data/demo                906 条演示订单与汇总
 data/public              两套 UCI 真实企业数据（银行营销 / 在线商店）
 data/benchmark           20 题中文电商评测集（gold SQL + 期望答案）
-tests                    后端测试（65 个文件）
+tests                    后端测试（66 个文件）
 deploy                   生产镜像、Compose、Nginx 与沙箱 Dockerfile
 ```
 
@@ -313,7 +343,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **870 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试），前端 Vitest **44 个文件 / 304 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **877 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试），前端 Vitest **44 个文件 / 304 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 
@@ -334,6 +364,7 @@ npm run build
 - SQL 经过 SQLGlot AST 只读校验，拒绝写语句；默认 `LIMIT 100`，最大 `LIMIT 500`。
 - Python 分析在 Docker 中执行：`--network none`、`--cpus 1`、`--memory 512m`、`--pids-limit 64`、`--cap-drop ALL`、只读根文件系统。
 - 字段遮蔽需显式确认，未确认的数据源不能创建真实 Run。
+- 企业角色与开放接口：查看者只读；企业配置类写操作仅企业管理员可执行；API Key 只存 SHA-256 摘要，可按 `read` / `write` 收敛权限并随时撤销，且不能替代登录态执行企业配置变更。
 - 在线演示使用两套公开数据集（UCI Bank Marketing / Online Shoppers），页面统一标注“真实数据”；`data/demo` 中的合成订单仅用于本地离线演示，并在界面与报告中标注“演示”来源。
 
 ## 团队
@@ -350,5 +381,5 @@ npm run build
 
 ## 版本
 
-V2.4-National · 2026-12-11 · 国赛开发版（在 V2.3 基础上新增智能工作台证据链可视化；V2.4 已同步生产并完成线上验收）
+V2.5-National · 2026-12-12 · 国赛开发版（在 V2.4 基础上新增 P1-2 企业治理与 P2 生态出口：三角色、月度配额、审计导出、API Key 与 `/v1` 开放接口；仅本地验收，生产仍为 V2.4）
 

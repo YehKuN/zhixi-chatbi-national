@@ -55,6 +55,8 @@ class AdminEnterpriseRow(BaseModel):
     usage_output_tokens: int
     usage_total_tokens: int
     last_run_at: datetime | None
+    monthly_run_quota: int | None
+    monthly_token_quota: int | None
 
 
 class AdminEnterpriseListRead(BaseModel):
@@ -69,7 +71,7 @@ class AdminUserRow(BaseModel):
     enterprise_name: str
     username: str
     display_name: str
-    role: Literal["enterprise_admin", "employee"]
+    role: Literal["enterprise_admin", "analyst", "viewer"]
     status: str
     created_at: datetime
     last_login_at: datetime | None
@@ -79,6 +81,27 @@ class AdminUserStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["active", "disabled"]
+
+
+class AdminUserRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["enterprise_admin", "analyst", "viewer"]
+
+
+class AdminEnterpriseQuotaUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    monthly_run_quota: int | None = Field(default=None, ge=0)
+    monthly_token_quota: int | None = Field(default=None, ge=0)
+
+
+class AdminEnterpriseQuotaRead(BaseModel):
+    id: str
+    code: str
+    name: str
+    monthly_run_quota: int | None
+    monthly_token_quota: int | None
 
 
 class AdminPasswordResetRequest(BaseModel):

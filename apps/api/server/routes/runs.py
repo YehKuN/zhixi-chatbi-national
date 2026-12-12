@@ -22,10 +22,15 @@ from runtime.run_event_stream import RunEventStream
 from runtime.run_history_service import RunHistoryService
 from runtime.run_service import RunService
 
-from server.dependencies import get_run_event_stream, get_run_history_service, get_run_service
+from server.dependencies import (
+    get_run_event_stream,
+    get_run_history_service,
+    get_run_service,
+    require_write_role,
+)
 from server.responses import success_response
 
-router = APIRouter(tags=["runs"])
+router = APIRouter(tags=["runs"], dependencies=[Depends(require_write_role)])
 RunServiceDep = Annotated[RunService, Depends(get_run_service)]
 RunHistoryServiceDep = Annotated[RunHistoryService, Depends(get_run_history_service)]
 RunEventStreamDep = Annotated[RunEventStream, Depends(get_run_event_stream)]

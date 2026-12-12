@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-AuthRole = Literal["enterprise_admin", "employee"]
+AuthRole = Literal["enterprise_admin", "analyst", "viewer"]
 
 _USERNAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$"
 

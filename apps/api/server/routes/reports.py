@@ -9,10 +9,14 @@ from contracts.api import ApiEnvelope, Page, PageResult
 from contracts.reports import ReportCreate, ReportRead, SharedReportRead
 from fastapi import APIRouter, Depends, Query, Request
 
-from server.dependencies import get_report_service, get_shared_report_service
+from server.dependencies import (
+    get_report_service,
+    get_shared_report_service,
+    require_write_role,
+)
 from server.responses import success_response
 
-router = APIRouter(tags=["reports"])
+router = APIRouter(tags=["reports"], dependencies=[Depends(require_write_role)])
 ReportServiceDep = Annotated[ReportService, Depends(get_report_service)]
 SharedReportServiceDep = Annotated[ReportService, Depends(get_shared_report_service)]
 

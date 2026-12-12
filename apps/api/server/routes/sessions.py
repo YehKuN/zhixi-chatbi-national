@@ -15,10 +15,14 @@ from contracts.sessions import (
 from fastapi import APIRouter, Depends, Query, Request
 from runtime.run_service import RunService
 
-from server.dependencies import get_run_service, get_session_service
+from server.dependencies import get_run_service, get_session_service, require_write_role
 from server.responses import success_response
 
-router = APIRouter(prefix="/sessions", tags=["sessions"])
+router = APIRouter(
+    prefix="/sessions",
+    tags=["sessions"],
+    dependencies=[Depends(require_write_role)],
+)
 SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
 RunServiceDep = Annotated[RunService, Depends(get_run_service)]
 

@@ -43,6 +43,11 @@ export const router = createRouter({
       component: () => import("@/views/ModelSettingsView.vue"),
       meta: protectedMeta,
     },
+    {
+      path: "/enterprise",
+      component: () => import("@/views/EnterpriseView.vue"),
+      meta: protectedMeta,
+    },
   ],
 });
 

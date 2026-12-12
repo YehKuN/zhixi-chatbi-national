@@ -5,10 +5,13 @@ from typing import Annotated
 from application.admin_service import AdminService
 from contracts.admin import (
     AdminEnterpriseListRead,
+    AdminEnterpriseQuotaRead,
+    AdminEnterpriseQuotaUpdate,
     AdminLoginRequest,
     AdminOverviewRead,
     AdminPasswordResetRequest,
     AdminSessionRead,
+    AdminUserRoleUpdate,
     AdminUserRow,
     AdminUserStatusUpdate,
 )
@@ -84,6 +87,39 @@ async def admin_update_user_status(
 ):
     service.verify_token(token)
     return success_response(request, await service.set_user_status(user_id, payload))
+
+
+@router.patch("/users/{user_id}/role", response_model=ApiEnvelope[AdminUserRow])
+async def admin_update_user_role(
+    request: Request,
+    user_id: str,
+    payload: AdminUserRoleUpdate,
+    service: AdminServiceDep,
+    token: AdminTokenDep,
+):
+    """调整企业成员角色；最后一名管理员不可降级。"""
+
+    service.verify_token(token)
+    return success_response(request, await service.set_user_role(user_id, payload))
+
+
+@router.patch(
+    "/enterprises/{enterprise_id}/quota",
+    response_model=ApiEnvelope[AdminEnterpriseQuotaRead],
+)
+async def admin_update_enterprise_quota(
+    request: Request,
+    enterprise_id: str,
+    payload: AdminEnterpriseQuotaUpdate,
+    service: AdminServiceDep,
+    token: AdminTokenDep,
+):
+    """设置企业月度 Run / Token 配额；null 表示不限制。"""
+
+    service.verify_token(token)
+    return success_response(
+        request, await service.set_enterprise_quota(enterprise_id, payload)
+    )
 
 
 @router.post("/users/{user_id}/reset-password", response_model=ApiEnvelope[DeleteResult])

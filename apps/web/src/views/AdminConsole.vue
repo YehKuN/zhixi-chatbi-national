@@ -18,7 +18,7 @@ import {
 } from "@lucide/vue";
 
 import { ApiClientError } from "@/api/client";
-import type { AdminUserRow } from "@/api/admin";
+import type { AdminEnterpriseRow, AdminRole, AdminUserRow } from "@/api/admin";
 import { useTheme } from "@/lib/theme";
 import { useAdminStore } from "@/stores/adminStore";
 
@@ -40,6 +40,12 @@ const resetTarget = ref<AdminUserRow | null>(null);
 const resetPassword = ref("");
 const resetSubmitting = ref(false);
 const resetError = ref("");
+
+const quotaTarget = ref<AdminEnterpriseRow | null>(null);
+const quotaRunInput = ref("");
+const quotaTokenInput = ref("");
+const quotaSubmitting = ref(false);
+const quotaError = ref("");
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(admin.userTotal / admin.userPageSize)),
@@ -94,7 +100,9 @@ function formatDate(value: string | null): string {
 }
 
 function roleLabel(role: AdminUserRow["role"]): string {
-  return role === "enterprise_admin" ? "企业管理员" : "企业职工";
+  if (role === "enterprise_admin") return "企业管理员";
+  if (role === "analyst") return "分析师";
+  return "查看者";
 }
 
 async function handleLogin(): Promise<void> {
@@ -165,6 +173,75 @@ async function toggleStatus(user: AdminUserRow): Promise<void> {
     notify(next === "disabled" ? `已停用 ${user.username}` : `已启用 ${user.username}`);
   } catch (caught) {
     actionError.value = describeError(caught);
+  }
+}
+
+async function changeRole(user: AdminUserRow, role: AdminRole): Promise<void> {
+  if (role === user.role) return;
+  actionError.value = "";
+  try {
+    await admin.setUserRole(user.id, role);
+    notify(`${user.username} 的角色已调整为${roleLabel(role)}`);
+  } catch (caught) {
+    actionError.value = describeError(caught);
+    await admin.loadUsers({
+      page: admin.userPage,
+      q: userQuery.value.trim() || undefined,
+      enterpriseId: enterpriseFilter.value || undefined,
+    });
+  }
+}
+
+function pickRole(user: AdminUserRow, event: Event): void {
+  const target = event.target as HTMLSelectElement | null;
+  if (target === null) return;
+  void changeRole(user, target.value as AdminRole);
+}
+
+function openQuota(enterprise: AdminEnterpriseRow): void {
+  quotaTarget.value = enterprise;
+  quotaRunInput.value = enterprise.monthly_run_quota === null ? "" : String(enterprise.monthly_run_quota);
+  quotaTokenInput.value =
+    enterprise.monthly_token_quota === null ? "" : String(enterprise.monthly_token_quota);
+  quotaError.value = "";
+}
+
+function closeQuota(): void {
+  if (quotaSubmitting.value) return;
+  quotaTarget.value = null;
+  quotaRunInput.value = "";
+  quotaTokenInput.value = "";
+  quotaError.value = "";
+}
+
+function parseQuota(value: string): number | null | "invalid" {
+  const text = value.trim();
+  if (text.length === 0) return null;
+  if (!/^\d+$/.test(text)) return "invalid";
+  return Number(text);
+}
+
+async function submitQuota(): Promise<void> {
+  if (quotaTarget.value === null || quotaSubmitting.value) return;
+  const runQuota = parseQuota(quotaRunInput.value);
+  const tokenQuota = parseQuota(quotaTokenInput.value);
+  if (runQuota === "invalid" || tokenQuota === "invalid") {
+    quotaError.value = "配额必须是非负整数，留空表示不限制";
+    return;
+  }
+  quotaSubmitting.value = true;
+  quotaError.value = "";
+  try {
+    await admin.setEnterpriseQuota(quotaTarget.value.id, {
+      monthly_run_quota: runQuota,
+      monthly_token_quota: tokenQuota,
+    });
+    notify(`已更新 ${quotaTarget.value.name} 的月度配额`);
+    closeQuota();
+  } catch (caught) {
+    quotaError.value = describeError(caught);
+  } finally {
+    quotaSubmitting.value = false;
   }
 }
 
@@ -370,6 +447,7 @@ onMounted(async () => {
                   <th>会话</th>
                   <th>分析次数</th>
                   <th>Token 总量</th>
+                  <th>月度配额</th>
                   <th>最后分析</th>
                 </tr>
               </thead>
@@ -394,6 +472,20 @@ onMounted(async () => {
                       {{ formatTokens(row.usage_input_tokens) }} 入 /
                       {{ formatTokens(row.usage_output_tokens) }} 出
                     </span>
+                  </td>
+                  <td>
+                    <span class="adm-sub">
+                      {{
+                        row.monthly_run_quota === null && row.monthly_token_quota === null
+                          ? "未设置上限"
+                          : `${row.monthly_run_quota === null ? "不限" : `${row.monthly_run_quota} 次`} / ${
+                              row.monthly_token_quota === null
+                                ? "不限"
+                                : `${formatTokens(row.monthly_token_quota)} Token`
+                            }`
+                      }}
+                    </span>
+                    <button type="button" class="adm-action" @click="openQuota(row)">设置配额</button>
                   </td>
                   <td>{{ formatDate(row.last_run_at) }}</td>
                 </tr>
@@ -447,9 +539,15 @@ onMounted(async () => {
                     <span class="adm-sub">{{ user.enterprise_code }}</span>
                   </td>
                   <td>
-                    <span class="adm-tag" :class="user.role === 'enterprise_admin' ? 'violet' : ''">
-                      {{ roleLabel(user.role) }}
-                    </span>
+                    <select
+                      class="adm-role-select"
+                      :value="user.role"
+                      @change="pickRole(user, $event)"
+                    >
+                      <option value="enterprise_admin">企业管理员</option>
+                      <option value="analyst">分析师</option>
+                      <option value="viewer">查看者</option>
+                    </select>
                   </td>
                   <td>
                     <span class="adm-status" :class="user.status === 'active' ? 'on' : 'off'">
@@ -529,6 +627,41 @@ onMounted(async () => {
           <button type="button" class="admin-primary" :disabled="resetSubmitting" @click="submitReset">
             <LoaderCircle v-if="resetSubmitting" :size="15" class="adm-spin" />
             <span>{{ resetSubmitting ? "提交中…" : "确认重置" }}</span>
+          </button>
+        </footer>
+      </div>
+    </div>
+
+    <div v-if="quotaTarget" class="admin-modal-backdrop" @click.self="closeQuota">
+      <div class="admin-modal">
+        <header>
+          <div>
+            <h3>设置月度配额</h3>
+            <p>{{ quotaTarget.name }} · {{ quotaTarget.code }}</p>
+          </div>
+          <button type="button" class="adm-icon" aria-label="关闭" @click="closeQuota">
+            <X :size="16" />
+          </button>
+        </header>
+        <label class="admin-field">
+          <span>每月分析次数（留空表示不限制）</span>
+          <input v-model="quotaRunInput" inputmode="numeric" placeholder="例如 500" />
+        </label>
+        <label class="admin-field">
+          <span>每月 Token 上限（留空表示不限制）</span>
+          <input v-model="quotaTokenInput" inputmode="numeric" placeholder="例如 2000000" />
+        </label>
+        <div v-if="quotaError" class="admin-alert">{{ quotaError }}</div>
+        <footer>
+          <button type="button" class="admin-ghost" @click="closeQuota">取消</button>
+          <button
+            type="button"
+            class="admin-primary"
+            :disabled="quotaSubmitting"
+            @click="submitQuota"
+          >
+            <LoaderCircle v-if="quotaSubmitting" :size="15" class="adm-spin" />
+            <span>{{ quotaSubmitting ? "保存中…" : "保存配额" }}</span>
           </button>
         </footer>
       </div>

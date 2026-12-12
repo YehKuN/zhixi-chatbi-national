@@ -7,11 +7,14 @@ import {
   listAdminEnterprises,
   listAdminUsers,
   resetAdminUserPassword,
+  updateAdminEnterpriseQuota,
+  updateAdminUserRole,
   updateAdminUserStatus,
 } from "@/api/admin";
 import type {
   AdminEnterpriseRow,
   AdminOverview,
+  AdminRole,
   AdminUserPage,
   AdminUserRow,
 } from "@/api/admin";
@@ -123,6 +126,30 @@ export const useAdminStore = defineStore("admin", () => {
     await loadEnterprises();
   }
 
+  async function setUserRole(userId: string, role: AdminRole): Promise<void> {
+    if (token.value === null) return;
+    const updated = await updateAdminUserRole(token.value, userId, role);
+    users.value = users.value.map((item) => (item.id === updated.id ? updated : item));
+    await loadEnterprises();
+  }
+
+  async function setEnterpriseQuota(
+    enterpriseId: string,
+    payload: { monthly_run_quota: number | null; monthly_token_quota: number | null },
+  ): Promise<void> {
+    if (token.value === null) return;
+    const updated = await updateAdminEnterpriseQuota(token.value, enterpriseId, payload);
+    enterprises.value = enterprises.value.map((item) =>
+      item.id === updated.id
+        ? {
+            ...item,
+            monthly_run_quota: updated.monthly_run_quota,
+            monthly_token_quota: updated.monthly_token_quota,
+          }
+        : item,
+    );
+  }
+
   async function resetPassword(userId: string, password: string): Promise<void> {
     if (token.value === null) return;
     await resetAdminUserPassword(token.value, userId, password);
@@ -147,6 +174,8 @@ export const useAdminStore = defineStore("admin", () => {
     refresh,
     loadUsers,
     setUserStatus,
+    setUserRole,
+    setEnterpriseQuota,
     resetPassword,
   };
 });

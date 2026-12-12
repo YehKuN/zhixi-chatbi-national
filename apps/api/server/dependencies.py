@@ -19,6 +19,7 @@ from application.datasource_factory import build_datasource_service
 from application.datasources import DataSourceService
 from application.diagnosis_intent import DiagnosisIntentService
 from application.diagnosis_service import DiagnosisService
+from application.enterprise_service import EnterpriseService
 from application.model_capability_probe import LangChainModelCapabilityProbe
 from application.model_profiles import ModelProfileService
 from application.reports import ReportService
@@ -118,6 +119,9 @@ async def get_auth_scope(
 ) -> AuthContext | None:
     """业务接口的企业作用域；未登录时按配置拒绝或在测试环境降级为无作用域。"""
 
+    api_key = request.headers.get("x-api-key", "").strip()
+    if api_key:
+        return await AuthService(AuthRepository(db)).authenticate(api_key)
     header = request.headers.get("authorization", "")
     if header:
         scheme, _, token = header.partition(" ")
@@ -127,6 +131,85 @@ async def get_auth_scope(
     if settings.auth_required:
         raise AppError(ErrorCode.AUTH_REQUIRED, "请先登录后再访问", status_code=401)
     return None
+
+
+def normalize_role(role: str) -> str:
+    return "analyst" if role == "employee" else role
+
+
+def effective_role(auth: AuthContext) -> str:
+    """API Key 最多按分析师执行；缺少 write scope 时降级为查看者。"""
+
+    role = normalize_role(auth.user.role)
+    if auth.api_key_id is not None:
+        if "write" not in auth.api_key_scopes:
+            return "viewer"
+        return "analyst"
+    return role
+
+
+def require_roles(*allowed: str):
+    async def guard(
+        auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+    ) -> AuthContext | None:
+        if auth is None:
+            return None
+        if effective_role(auth) not in allowed:
+            raise AppError(
+                ErrorCode.ROLE_FORBIDDEN,
+                "当前角色无权执行该操作",
+                status_code=403,
+                details={"required": list(allowed), "actual": effective_role(auth)},
+            )
+        return auth
+
+    return guard
+
+
+async def require_write_role(
+    request: Request,
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> None:
+    """只拦截写方法；查看者仍可读取全部业务对象。"""
+
+    if request.method.upper() not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return
+    if request.url.path.startswith("/internal/"):
+        # 内部服务端点用服务令牌自校验，不参与企业用户角色判定
+        return
+    if auth is None:
+        return
+    if effective_role(auth) not in {"enterprise_admin", "analyst"}:
+        raise AppError(
+            ErrorCode.ROLE_FORBIDDEN,
+            "查看者仅可浏览，不能执行该操作",
+            status_code=403,
+        )
+
+
+async def require_admin_write(
+    request: Request,
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> None:
+    """企业配置类写操作仅管理员可执行；API Key 一律不可管理配置。"""
+
+    if request.method.upper() not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return
+    if auth is None:
+        return
+    if auth.api_key_id is not None or effective_role(auth) != "enterprise_admin":
+        raise AppError(
+            ErrorCode.ROLE_FORBIDDEN,
+            "仅企业管理员可执行该操作",
+            status_code=403,
+        )
+
+
+def get_enterprise_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> EnterpriseService:
+    return EnterpriseService(db, auth.enterprise.id if auth is not None else None)
 
 
 def get_session_service(

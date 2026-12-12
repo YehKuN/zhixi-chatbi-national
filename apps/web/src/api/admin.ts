@@ -40,12 +40,16 @@ export interface AdminEnterpriseRow {
   usage_output_tokens: number;
   usage_total_tokens: number;
   last_run_at: string | null;
+  monthly_run_quota: number | null;
+  monthly_token_quota: number | null;
 }
 
 export interface AdminEnterpriseList {
   items: AdminEnterpriseRow[];
   total: number;
 }
+
+export type AdminRole = "enterprise_admin" | "analyst" | "viewer";
 
 export interface AdminUserRow {
   id: string;
@@ -54,10 +58,18 @@ export interface AdminUserRow {
   enterprise_name: string;
   username: string;
   display_name: string;
-  role: "enterprise_admin" | "employee";
+  role: AdminRole;
   status: string;
   created_at: string;
   last_login_at: string | null;
+}
+
+export interface AdminEnterpriseQuota {
+  id: string;
+  code: string;
+  name: string;
+  monthly_run_quota: number | null;
+  monthly_token_quota: number | null;
 }
 
 export interface AdminUserPage {
@@ -113,6 +125,33 @@ export function updateAdminUserStatus(
     headers: authHeaders(token),
     body: JSON.stringify({ status }),
   });
+}
+
+export function updateAdminUserRole(
+  token: string,
+  userId: string,
+  role: AdminRole,
+): Promise<AdminUserRow> {
+  return requestJson<AdminUserRow>(`/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    body: JSON.stringify({ role }),
+  });
+}
+
+export function updateAdminEnterpriseQuota(
+  token: string,
+  enterpriseId: string,
+  payload: { monthly_run_quota: number | null; monthly_token_quota: number | null },
+): Promise<AdminEnterpriseQuota> {
+  return requestJson<AdminEnterpriseQuota>(
+    `/admin/enterprises/${encodeURIComponent(enterpriseId)}/quota`,
+    {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export function resetAdminUserPassword(

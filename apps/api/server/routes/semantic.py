@@ -21,10 +21,10 @@ from contracts.semantic import (
 from fastapi import APIRouter, Depends, Request
 from semantic.errors import SemanticCatalogNotFound, SemanticError
 
-from server.dependencies import get_semantic_service
+from server.dependencies import get_semantic_service, require_write_role
 from server.responses import success_response
 
-router = APIRouter(tags=["semantic"])
+router = APIRouter(tags=["semantic"], dependencies=[Depends(require_write_role)])
 SemanticServiceDep = Annotated[SemanticService, Depends(get_semantic_service)]
 
 

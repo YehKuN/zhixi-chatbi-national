@@ -1,6 +1,6 @@
 import { requestJson } from "./client";
 
-export type AuthRole = "enterprise_admin" | "employee";
+export type AuthRole = "enterprise_admin" | "analyst" | "viewer";
 
 export interface AuthEnterprise {
   code: string;

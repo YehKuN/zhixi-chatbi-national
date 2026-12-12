@@ -9,9 +9,12 @@ from typing import Any
 
 from contracts.admin import (
     AdminEnterpriseListRead,
+    AdminEnterpriseQuotaRead,
+    AdminEnterpriseQuotaUpdate,
     AdminEnterpriseRow,
     AdminOverviewRead,
     AdminSessionRead,
+    AdminUserRoleUpdate,
     AdminUserRow,
     AdminUserStatusUpdate,
 )
@@ -30,6 +33,10 @@ from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from application.auth_service import PasswordHasher, _ensure_aware
+
+
+def _admin_role(role: str) -> str:
+    return role if role in {"enterprise_admin", "analyst", "viewer"} else "analyst"
 
 
 class AdminService:
@@ -212,6 +219,8 @@ class AdminService:
                     last_run_at=(
                         _ensure_aware(usage[4]) if usage[4] is not None else None
                     ),
+                    monthly_run_quota=enterprise.monthly_run_quota,
+                    monthly_token_quota=enterprise.monthly_token_quota,
                 )
             )
         return AdminEnterpriseListRead(items=items, total=len(items))
@@ -278,7 +287,7 @@ class AdminService:
                 enterprise_name=enterprise.name,
                 username=user.username,
                 display_name=user.display_name,
-                role="enterprise_admin" if user.role == "enterprise_admin" else "employee",
+                role=_admin_role(user.role),
                 status=user.status,
                 created_at=_ensure_aware(user.created_at),
                 last_login_at=last_logins.get(user.id),
@@ -330,10 +339,67 @@ class AdminService:
             enterprise_name=enterprise.name,
             username=user.username,
             display_name=user.display_name,
-            role="enterprise_admin" if user.role == "enterprise_admin" else "employee",
+            role=_admin_role(user.role),
             status=user.status,
             created_at=_ensure_aware(user.created_at),
             last_login_at=None,
+        )
+
+    async def set_user_role(
+        self, user_id: str, payload: AdminUserRoleUpdate
+    ) -> AdminUserRow:
+        user = await self.db.get(UserModel, user_id)
+        if user is None:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "账号不存在", status_code=404)
+        if user.role == "enterprise_admin" and payload.role != "enterprise_admin":
+            others = await self._scalar(
+                select(func.count())
+                .select_from(UserModel)
+                .where(
+                    UserModel.enterprise_id == user.enterprise_id,
+                    UserModel.role == "enterprise_admin",
+                    UserModel.status == "active",
+                    UserModel.id != user.id,
+                )
+            )
+            if others == 0:
+                raise AppError(
+                    ErrorCode.ADMIN_ACTION_REJECTED,
+                    "该企业仅剩一名可用管理员，不能降级",
+                    status_code=409,
+                )
+        user.role = payload.role
+        await self.db.flush()
+        enterprise = await self.db.get(EnterpriseModel, user.enterprise_id)
+        assert enterprise is not None
+        return AdminUserRow(
+            id=user.id,
+            enterprise_id=enterprise.id,
+            enterprise_code=enterprise.code,
+            enterprise_name=enterprise.name,
+            username=user.username,
+            display_name=user.display_name,
+            role=_admin_role(user.role),
+            status=user.status,
+            created_at=_ensure_aware(user.created_at),
+            last_login_at=None,
+        )
+
+    async def set_enterprise_quota(
+        self, enterprise_id: str, payload: AdminEnterpriseQuotaUpdate
+    ) -> AdminEnterpriseQuotaRead:
+        enterprise = await self.db.get(EnterpriseModel, enterprise_id)
+        if enterprise is None:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "企业不存在", status_code=404)
+        enterprise.monthly_run_quota = payload.monthly_run_quota
+        enterprise.monthly_token_quota = payload.monthly_token_quota
+        await self.db.flush()
+        return AdminEnterpriseQuotaRead(
+            id=enterprise.id,
+            code=enterprise.code,
+            name=enterprise.name,
+            monthly_run_quota=enterprise.monthly_run_quota,
+            monthly_token_quota=enterprise.monthly_token_quota,
         )
 
     async def reset_password(self, user_id: str, password: str) -> None:

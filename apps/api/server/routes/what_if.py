@@ -9,10 +9,10 @@ from contracts.api import ApiEnvelope
 from contracts.what_if import WhatIfRead, WhatIfRequest
 from fastapi import APIRouter, Depends, Request
 
-from server.dependencies import get_what_if_service
+from server.dependencies import get_what_if_service, require_write_role
 from server.responses import success_response
 
-router = APIRouter(tags=["what-if"])
+router = APIRouter(tags=["what-if"], dependencies=[Depends(require_write_role)])
 WhatIfServiceDep = Annotated[WhatIfService, Depends(get_what_if_service)]
 
 

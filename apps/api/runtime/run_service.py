@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from agent_runtime.contracts import SelectedEvidenceProjection
 from application.run_execution import RunExecutionContext
@@ -13,13 +13,14 @@ from contracts.ids import make_id
 from contracts.run_events import RunEventCreate, RunEventType
 from contracts.runs import RunCreate, RunCreateAccepted, RunRead
 from contracts.status import DataSourceStatus, MessageRole, RunStatus
-from metadata.models import RunModel, SessionModel
+from metadata.models import EnterpriseModel, RunModel, SessionModel
 from metadata.repositories import (
     DataSourceRepository,
     MessageRepository,
     RunRepository,
     SessionRepository,
 )
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,6 +84,7 @@ class RunService:
                         status_code=409,
                         details={"run_id": active.id},
                     )
+                await self._ensure_monthly_quota(session.enterprise_id)
                 messages = MessageRepository(self._db)
                 high_water_before_run = await messages.max_position(session.id)
                 execution = await self._resolver.resolve(
@@ -187,6 +189,55 @@ class RunService:
         await self._events.notify_committed(run.id)
         self._schedule(execution)
         return RunCreateAccepted(run_id=run.id, session_id=session.id, status=RunStatus.QUEUED)
+
+    async def _ensure_monthly_quota(self, enterprise_id: str | None) -> None:
+        """企业月度配额；未配置配额时保持原有行为。"""
+
+        if enterprise_id is None:
+            return
+        enterprise = await self._db.get(EnterpriseModel, enterprise_id)
+        if enterprise is None or (
+            enterprise.monthly_run_quota is None
+            and enterprise.monthly_token_quota is None
+        ):
+            return
+        now = datetime.now(UTC)
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        runs_used, tokens_used = (
+            await self._db.execute(
+                select(
+                    func.count(RunModel.id),
+                    func.coalesce(func.sum(RunModel.usage_total_tokens), 0),
+                )
+                .join(SessionModel, RunModel.session_id == SessionModel.id)
+                .where(
+                    SessionModel.enterprise_id == enterprise_id,
+                    RunModel.created_at >= start,
+                    RunModel.created_at < end,
+                )
+            )
+        ).one()
+        if (
+            enterprise.monthly_run_quota is not None
+            and int(runs_used or 0) >= enterprise.monthly_run_quota
+        ):
+            raise AppError(
+                ErrorCode.QUOTA_EXCEEDED,
+                "本月分析次数已达企业配额",
+                status_code=429,
+                details={"monthly_run_quota": enterprise.monthly_run_quota},
+            )
+        if (
+            enterprise.monthly_token_quota is not None
+            and int(tokens_used or 0) >= enterprise.monthly_token_quota
+        ):
+            raise AppError(
+                ErrorCode.QUOTA_EXCEEDED,
+                "本月 Token 用量已达企业配额",
+                status_code=429,
+                details={"monthly_token_quota": enterprise.monthly_token_quota},
+            )
 
     async def get(self, run_id: str) -> RunRead:
         """读取已持久化 Run，不触发任何运行依赖。"""

@@ -87,7 +87,7 @@ def test_employee_joins_with_enterprise_code(client: TestClient) -> None:
 
     assert response.status_code == 201
     data = response.json()["data"]
-    assert data["user"]["role"] == "employee"
+    assert data["user"]["role"] == "analyst"
     assert data["user"]["username"] == "employee_01"
     assert data["enterprise"]["code"] == admin_data["enterprise"]["code"]
 

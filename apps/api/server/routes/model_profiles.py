@@ -12,10 +12,14 @@ from contracts.model_profiles import (
 )
 from fastapi import APIRouter, Depends, Query, Request
 
-from server.dependencies import get_model_profile_service
+from server.dependencies import get_model_profile_service, require_admin_write
 from server.responses import success_response
 
-router = APIRouter(prefix="/model-profiles", tags=["model-profiles"])
+router = APIRouter(
+    prefix="/model-profiles",
+    tags=["model-profiles"],
+    dependencies=[Depends(require_admin_write)],
+)
 ModelProfileServiceDep = Annotated[ModelProfileService, Depends(get_model_profile_service)]
 
 

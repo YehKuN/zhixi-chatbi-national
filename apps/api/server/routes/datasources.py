@@ -73,10 +73,11 @@ from server.dependencies import (
     get_internal_datasource_service,
     get_request_cancellation,
     inspect_datasource_in_background,
+    require_write_role,
 )
 from server.responses import success_response
 
-router = APIRouter(tags=["datasources"])
+router = APIRouter(tags=["datasources"], dependencies=[Depends(require_write_role)])
 DataSourceServiceDep = Annotated[DataSourceService, Depends(get_datasource_service)]
 InternalDataSourceServiceDep = Annotated[
     DataSourceService, Depends(get_internal_datasource_service)

@@ -10,6 +10,7 @@ import {
   LogOut,
   Moon,
   Settings2,
+  ShieldCheck,
   Sun,
 } from "@lucide/vue";
 import { getHealth, type HealthResponse } from "@/api/client";
@@ -23,7 +24,9 @@ const { isDark, toggleTheme } = useTheme();
 const healthLabel = computed(() => health.value?.status ?? "演示模式");
 const profileName = computed(() => auth.user?.display_name ?? "未登录");
 const profileDetail = computed(() =>
-  auth.enterprise ? `${auth.enterprise.name} · ${auth.roleLabel}` : "尚未绑定企业",
+  auth.enterprise
+    ? `${auth.enterprise.name} · ${auth.roleLabel}${auth.canWrite ? "" : " · 只读"}`
+    : "尚未绑定企业",
 );
 
 onMounted(async () => {
@@ -62,6 +65,7 @@ async function handleLogout(): Promise<void> {
         <RouterLink to="/workspace"><LayoutDashboard :size="15" />工作台</RouterLink>
         <RouterLink to="/datasources"><Database :size="15" />数据资产</RouterLink>
         <RouterLink to="/settings/model"><Settings2 :size="15" />模型设置</RouterLink>
+        <RouterLink to="/enterprise"><ShieldCheck :size="15" />企业治理</RouterLink>
       </nav>
       <div class="app-topbar-end">
         <div class="topbar-date">2026 / 10 / 29 · 周四</div>

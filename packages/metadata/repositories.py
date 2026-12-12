@@ -25,6 +25,7 @@ from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from metadata.models import (
+    ApiKeyModel,
     ArtifactCleanupTaskModel,
     ArtifactModel,
     AuthSessionModel,
@@ -1638,6 +1639,61 @@ class AuthRepository:
         if model.revoked_at is None:
             model.revoked_at = datetime.now(UTC)
             await self.db.flush()
+
+    async def create_api_key(
+        self,
+        *,
+        enterprise_id: str,
+        name: str,
+        prefix: str,
+        key_hash: str,
+        scopes: list[str],
+        created_by_user_id: str | None,
+        expires_at: datetime | None,
+    ) -> ApiKeyModel:
+        model = ApiKeyModel(
+            id=make_id("apikey"),
+            enterprise_id=enterprise_id,
+            name=name,
+            prefix=prefix,
+            key_hash=key_hash,
+            scopes_json=list(scopes),
+            created_by_user_id=created_by_user_id,
+            expires_at=expires_at,
+            created_at=datetime.now(UTC),
+        )
+        self.db.add(model)
+        await self.db.flush()
+        return model
+
+    async def get_api_key_by_hash(self, key_hash: str) -> ApiKeyModel | None:
+        return await self.db.scalar(
+            select(ApiKeyModel).where(ApiKeyModel.key_hash == key_hash)
+        )
+
+    async def get_api_key(self, api_key_id: str) -> ApiKeyModel | None:
+        return await self.db.get(ApiKeyModel, api_key_id)
+
+    async def list_api_keys(self, enterprise_id: str) -> list[ApiKeyModel]:
+        result = await self.db.scalars(
+            select(ApiKeyModel)
+            .where(ApiKeyModel.enterprise_id == enterprise_id)
+            .order_by(ApiKeyModel.created_at.desc())
+        )
+        return list(result)
+
+    async def revoke_api_key(self, model: ApiKeyModel) -> None:
+        if model.revoked_at is None:
+            model.revoked_at = datetime.now(UTC)
+            await self.db.flush()
+
+    async def touch_api_key(self, model: ApiKeyModel) -> None:
+        model.last_used_at = datetime.now(UTC)
+        await self.db.flush()
+
+    async def update_user_role(self, model: UserModel, role: str) -> None:
+        model.role = role
+        await self.db.flush()
 
 
 class ReportRepository:

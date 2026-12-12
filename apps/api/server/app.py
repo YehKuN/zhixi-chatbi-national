@@ -35,7 +35,9 @@ from server.routes.auth import router as auth_router
 from server.routes.datasources import router as datasources_router
 from server.routes.deepseek import router as deepseek_router
 from server.routes.diagnosis import router as diagnosis_router
+from server.routes.enterprise import router as enterprise_router
 from server.routes.model_profiles import router as model_profiles_router
+from server.routes.public_api import router as public_api_router
 from server.routes.reports import router as reports_router
 from server.routes.runs import router as runs_router
 from server.routes.semantic import router as semantic_router
@@ -167,5 +169,7 @@ def create_app(
     app.include_router(what_if_router)
     app.include_router(semantic_router)
     app.include_router(reports_router)
+    app.include_router(enterprise_router)
+    app.include_router(public_api_router)
     app.include_router(deepseek_router)
     return app

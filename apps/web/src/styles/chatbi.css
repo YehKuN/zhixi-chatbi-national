@@ -122,13 +122,13 @@
 .profile-menu-link:hover { border-color: rgba(90, 190, 230, .3); background: rgba(48, 110, 145, .2); color: #b8e9ff; }
 .profile-logout-button { border-color: rgba(190, 100, 120, .24); background: rgba(120, 50, 66, .14); color: #e7a0ae; }
 .profile-logout-button:hover { border-color: rgba(219, 122, 142, .4); background: rgba(148, 62, 82, .22); color: #ffc0cc; }
-.profile-chip { display: flex; align-items: center; gap: 7px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--background) 88%, white); padding: 3px 5px 3px 4px; }
-.profile-avatar { display: grid; width: 23px; height: 23px; flex: none; place-items: center; border-radius: 7px; background: linear-gradient(135deg, #3d6dd2, #7654c9); color: #fff; font-size: 10px; font-weight: 700; }
-.profile-copy { display: grid; min-width: 0; gap: 1px; }
-.profile-copy strong { color: var(--foreground); font-size: 11px; font-weight: 600; }
-.profile-copy small { overflow: hidden; max-width: 190px; color: var(--muted-foreground); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.profile-logout { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: .2s; }
-.profile-logout:hover { background: rgba(190, 70, 90, .12); color: #d1576c; }
+.profile-chip { display: flex; height: 32px; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--card) 64%, transparent); padding: 0 5px 0 4px; }
+.profile-avatar { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 7px; background: linear-gradient(135deg, #3d6dd2, #7654c9); color: #fff; font-size: 10.5px; font-weight: 700; }
+.profile-copy { display: grid; min-width: 0; gap: 0; line-height: 1.2; }
+.profile-copy strong { color: var(--foreground); font-size: 11.5px; font-weight: 600; }
+.profile-copy small { overflow: hidden; max-width: 170px; color: var(--muted-foreground); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.profile-logout { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: background .18s ease, color .18s ease; }
+.profile-logout:hover { background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--destructive); }
 @keyframes popover-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .main-area { position: relative; z-index: 1; display: flex; min-width: 0; flex: 1; flex-direction: column; }
 .topbar { position: relative; z-index: 12; display: flex; height: 59px; min-height: 59px; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(120, 164, 201, .12); background: rgba(9, 22, 38, .6); padding: 0 clamp(20px, 2.7vw, 42px); backdrop-filter: blur(16px); }

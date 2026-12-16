@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink, RouterView, useRouter } from "vue-router";
 import {
   Activity,
   BarChart3,
+  CalendarDays,
   Database,
   FileText,
   LayoutDashboard,
@@ -21,15 +22,31 @@ const router = useRouter();
 const auth = useAuthStore();
 const health = ref<HealthResponse | null>(null);
 const { isDark, toggleTheme } = useTheme();
-const healthLabel = computed(() => health.value?.status ?? "演示模式");
+const healthLabel = computed(() => {
+  const status = health.value?.status;
+  if (!status) return "演示模式";
+  return status === "ok" || status === "healthy" ? "服务运行正常" : status;
+});
+const clock = ref(new Date());
+const todayLabel = computed(() => {
+  const current = clock.value;
+  const month = String(current.getMonth() + 1).padStart(2, "0");
+  const day = String(current.getDate()).padStart(2, "0");
+  const weekday = "日一二三四五六"[current.getDay()];
+  return `${current.getFullYear()} / ${month} / ${day} · 周${weekday}`;
+});
 const profileName = computed(() => auth.user?.display_name ?? "未登录");
 const profileDetail = computed(() =>
   auth.enterprise
     ? `${auth.enterprise.name} · ${auth.roleLabel}${auth.canWrite ? "" : " · 只读"}`
     : "尚未绑定企业",
 );
+let clockTimer: number | undefined;
 
 onMounted(async () => {
+  clockTimer = window.setInterval(() => {
+    clock.value = new Date();
+  }, 30_000);
   const onAdminConsole = router.currentRoute.value.path.startsWith("/admin");
   if (!onAdminConsole) {
     const hadToken = auth.isAuthenticated;
@@ -46,6 +63,10 @@ onMounted(async () => {
   } catch {
     health.value = null;
   }
+});
+
+onBeforeUnmount(() => {
+  if (clockTimer !== undefined) window.clearInterval(clockTimer);
 });
 
 async function handleLogout(): Promise<void> {
@@ -68,8 +89,8 @@ async function handleLogout(): Promise<void> {
         <RouterLink to="/enterprise"><ShieldCheck :size="15" />企业治理</RouterLink>
       </nav>
       <div class="app-topbar-end">
-        <div class="topbar-date">2026 / 10 / 29 · 周四</div>
-        <div class="system-chip"><span class="status-dot" /><span>{{ health ? '系统在线' : '演示模式' }}</span><small>{{ healthLabel }}</small></div>
+        <div class="topbar-date"><CalendarDays :size="14" aria-hidden="true" />{{ todayLabel }}</div>
+        <div class="system-chip" :class="{ 'is-offline': !health }" :title="health ? '后端服务运行正常' : '后端服务未连接，当前为演示模式'"><span class="status-dot" /><span>{{ healthLabel }}</span></div>
         <button class="icon-button" type="button" :aria-label="isDark ? '切换日间模式' : '切换夜间模式'" :title="isDark ? '切换日间模式' : '切换夜间模式'" @click="toggleTheme"><Sun v-if="isDark" :size="16" /><Moon v-else :size="16" /></button>
         <div class="profile-chip">
           <span class="profile-avatar">{{ auth.avatarText }}</span>

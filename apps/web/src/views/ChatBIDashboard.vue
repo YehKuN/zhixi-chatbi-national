@@ -143,6 +143,7 @@ const navItems = [
   { id: "diagnosis" as const, label: "经营诊断", icon: Stethoscope },
   { id: "ledger" as const, label: "数据资产台账", icon: Layers },
   { id: "finance" as const, label: "收支管理", icon: Wallet },
+  { id: "governance" as const, label: "企业治理", icon: ShieldCheck },
 ];
 const darkChartPalette = ["#43d7f5", "#6889ff", "#9b7aff", "#39cda7", "#f2b566", "#e57e9c", "#7dd3fc", "#c4b5fd"];
 const lightChartPalette = ["#5b6bef", "#7d5bee", "#4c9bff", "#2f9e7a", "#b56f12", "#c45b7a", "#5f8fd8", "#9b7aff"];
@@ -484,12 +485,16 @@ function openNotification(item: AppNotification) {
   notificationOpen.value = false;
   if (item.section !== null) selectSection(item.section);
 }
-function handleNavSelect(id: Section | "ask") {
+function handleNavSelect(id: Section | "ask" | "governance") {
   if (id === "ask") {
     void router.push({
       path: "/ask",
       query: datasourceReady.value ? { workspace: datasourceReady.value.id } : {},
     });
+    return;
+  }
+  if (id === "governance") {
+    void router.push("/enterprise");
     return;
   }
   selectSection(id);

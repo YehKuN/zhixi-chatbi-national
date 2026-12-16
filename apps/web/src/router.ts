@@ -48,6 +48,16 @@ export const router = createRouter({
       component: () => import("@/views/EnterpriseView.vue"),
       meta: protectedMeta,
     },
+    {
+      path: "/me",
+      component: () => import("@/views/PersonalView.vue"),
+      meta: protectedMeta,
+    },
+    {
+      path: "/help",
+      component: () => import("@/views/HelpView.vue"),
+      meta: protectedMeta,
+    },
   ],
 });
 

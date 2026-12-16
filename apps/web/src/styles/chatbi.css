@@ -357,6 +357,14 @@
 .alert-row:hover { border-color: rgba(255, 115, 142, .3); background: rgba(184, 67, 95, .12); transform: translateY(-1px); }
 .alert-row > i { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 7px; background: rgba(209, 76, 100, .12); color: #ff8c9f; }
 .alert-row > span:nth-child(2) { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.alert-actions { display: flex; flex: none; align-items: center; gap: 3px; }
+.alert-action { display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid rgba(120, 167, 207, .18); border-radius: 6px; background: transparent; color: #8fa6bf; cursor: pointer; transition: .2s var(--cb-ease); }
+.alert-action:hover:not(:disabled) { border-color: rgba(90, 190, 230, .36); color: #c8ecff; }
+.alert-action.active { border-color: rgba(90, 190, 230, .42); background: rgba(50, 108, 145, .22); color: #7fd8ff; }
+.alert-action:disabled { cursor: default; opacity: .55; }
+html[data-theme="light"] .chatbi-app .alert-action { border-color: #dfe7f7; color: #6b7899; }
+html[data-theme="light"] .chatbi-app .alert-action:hover:not(:disabled) { border-color: #b9c9ec; color: #3f5bd8; }
+html[data-theme="light"] .chatbi-app .alert-action.active { border-color: #b9c9ec; background: #eef2ff; color: #4a5fd6; }
 .alert-row strong { overflow: hidden; color: #d2dbe7; font-size: 10.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .alert-row small { overflow: hidden; color: #93a4b9; font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
 .alert-row > em { border: 1px solid rgba(247, 114, 138, .19); border-radius: 4px; padding: 3px 5px; color: #eea0ac; font-size: 9px; font-style: normal; }
@@ -1544,3 +1552,7 @@ html[data-theme="light"] .chatbi-app .saved-copy small { color: #8a95a8; }
 
 
 
+
+/* 会话收藏星标：沿用分支按钮的显隐规则，仅补充选中态。 */
+.ask-session .ss-branch.active { color: #6aa9ff; }
+html[data-theme=light] .ask-session .ss-branch.active { color: #4a5fd6; }

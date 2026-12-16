@@ -380,6 +380,10 @@ export interface DatasetAlert {
   level: "warning" | "info";
   title: string;
   detail: string;
+  /** 结构化指纹：供关注与监控按稳定键重放，旧数据可能为空。 */
+  code?: string | null;
+  subject?: string | null;
+  value?: number | null;
 }
 
 export interface DatasetInsight {

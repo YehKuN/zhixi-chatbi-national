@@ -203,6 +203,10 @@ class DatasetAlertRead(BaseModel):
     level: Literal["warning", "info"]
     title: str
     detail: str
+    # 结构化指纹：供「关注/监控」按稳定键重放与比较，旧调用方可忽略。
+    code: str | None = None
+    subject: str | None = None
+    value: float | None = None
 
 
 class DatasetInsightRead(BaseModel):

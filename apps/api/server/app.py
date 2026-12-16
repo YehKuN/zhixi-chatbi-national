@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from metadata.database import create_session_factory, create_sqlite_engine
 from metadata.repositories import DataLinkValidationRepository, DataSourceRepository
+from runtime.monitor_dispatcher import MonitorDispatcher
 from runtime.run_cancel_registry import RunCancelRegistry
 from runtime.run_event_pipeline import RunEventNotifier
 from runtime.run_executor import RunExecutor
@@ -38,6 +39,7 @@ from server.routes.deepseek import router as deepseek_router
 from server.routes.diagnosis import router as diagnosis_router
 from server.routes.enterprise import router as enterprise_router
 from server.routes.mcp import router as mcp_router
+from server.routes.me import router as me_router
 from server.routes.model_profiles import router as model_profiles_router
 from server.routes.public_api import router as public_api_router
 from server.routes.reports import router as reports_router
@@ -45,6 +47,7 @@ from server.routes.runs import router as runs_router
 from server.routes.schedules import router as schedules_router
 from server.routes.semantic import router as semantic_router
 from server.routes.sessions import router as sessions_router
+from server.routes.webhooks import router as webhooks_router
 from server.routes.what_if import router as what_if_router
 
 
@@ -91,6 +94,12 @@ def create_app(
         session_factory=session_factory,
         settings=app_settings,
     )
+    monitor_dispatcher = MonitorDispatcher(
+        session_factory=session_factory,
+        settings=app_settings,
+        datalink_client=resolved_datalink_client,
+        overview_cache=overview_cache,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -116,8 +125,10 @@ def create_app(
                 await datasource_service.recover_interrupted_datalink_builds()
                 await session.commit()
             schedule_dispatcher.start()
+            monitor_dispatcher.start()
             yield
         finally:
+            await monitor_dispatcher.stop()
             await schedule_dispatcher.stop()
             await engine.dispose()
 
@@ -183,5 +194,7 @@ def create_app(
     app.include_router(public_api_router)
     app.include_router(mcp_router)
     app.include_router(schedules_router)
+    app.include_router(me_router)
+    app.include_router(webhooks_router)
     app.include_router(deepseek_router)
     return app

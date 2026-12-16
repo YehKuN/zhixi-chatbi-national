@@ -213,7 +213,32 @@ POST            /enterprise/schedules/{id}/run     立即执行一次
 GET             /enterprise/schedules/{id}/runs    运行历史（含周报 Markdown）
 ```
 
+### 个人中心与帮助中心（已实施）
 
+迁移 `0040_favorites_monitor` 新增 4 张表（`user_favorites` / `monitors` / `monitor_runs` / `webhook_endpoints`）。
+
+**关注与个人中心**：驾驶舱预警行新增关注与监控入口，报告与会话同样可收藏；`/me` 汇总我的关注、监控项与待处理变化，按企业 + 用户双重隔离。个人中心与帮助中心配色对齐系统双主题（夜间深蓝玻璃 + 青色点缀，日间浅蓝紫白卡）。
+
+**预警监控**：把一条预警变成定期检查，调度支持 `every:<分钟>`、`daily:<HH:MM>`、`weekly:<1-7>:<HH:MM>`；`MonitorDispatcher` 随 API 进程按调度重跑同一预警口径，记录 `ok / changed / resolved / failed` 状态与检查历史，支持立即检查、暂停与恢复。
+
+**企业 Webhook**：仅企业管理员可配置，回调 URL 加密存储、接口只回脱敏地址，测试推送与正式推送均做 SSRF 防护（仅开发环境允许内网地址）；监控状态变化时写入站内提醒并推送 Webhook。
+
+**帮助中心**：`/help` 按模块整理“可以做什么 / 可以这样问 / 容易踩的坑”，支持关键词搜索与直达对应模块。
+
+新增接口：
+
+```text
+GET         /me/summary                  个人中心汇总
+GET|POST    /me/favorites                我的关注列表 / 新增关注
+DELETE      /me/favorites/{id}           取消关注
+GET|POST    /me/monitors                 监控列表 / 创建监控
+PATCH|DELETE /me/monitors/{id}           暂停恢复 / 删除监控
+POST        /me/monitors/{id}/check      立即检查一次
+GET         /me/monitors/{id}/runs       检查历史
+GET|POST    /enterprise/webhooks         企业 Webhook 列表 / 新增（仅管理员）
+PATCH|DELETE /enterprise/webhooks/{id}   更新 / 删除 Webhook
+POST        /enterprise/webhooks/{id}/test 测试推送
+```
 
 ## 界面预览
 
@@ -377,7 +402,7 @@ npm run build
 .venv\Scripts\ruff.exe check apps\api packages tests tools
 ```
 
-当前本地基线：后端 Pytest **885 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试、8 项策略/授权/MCP/调度与新数据源测试），前端 Vitest **45 个文件 / 306 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
+当前本地基线：后端 Pytest **897 项通过**（含 28 项统一语义内核测试、2 项分支会话测试、12 项 P1 闭环测试、7 项企业治理测试、8 项策略/授权/MCP/调度与新数据源测试、12 项关注监控与 Webhook 测试），前端 Vitest **47 个文件 / 311 项通过**，Ruff、vue-tsc 与 Vite 生产构建通过。AI 质量另有 20 题中文电商基准（0.05% 数值容差 + 单元格匹配）、49 题语义路由 Golden Set、178 条 Run 协议路由用例与 Prompt A/B 实验脚本，详见提交包中的《AI 技术方案说明》。
 
 > 说明：仓库中的 `live_model` / `live_docker` 用例默认不进入门禁，需要真实 Key 或本地 Sandbox 镜像时单独执行。
 

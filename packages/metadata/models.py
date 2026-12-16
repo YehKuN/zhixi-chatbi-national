@@ -799,3 +799,109 @@ class ReportModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class UserFavoriteModel(TimestampMixin, Base):
+    """用户关注：预警、报告或会话的个人收藏；同一目标重复关注幂等。"""
+
+    __tablename__ = "user_favorites"
+    __table_args__ = (
+        UniqueConstraint("user_id", "target_type", "target_key", name="uq_user_favorites_target"),
+        CheckConstraint(
+            "target_type IN ('alert', 'report', 'session')",
+            name="ck_user_favorites_type",
+        ),
+        Index("ix_user_favorites_scope", "enterprise_id", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    target_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    target_key: Mapped[str] = mapped_column(String(400), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    subtitle: Mapped[str | None] = mapped_column(String(300))
+    meta_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+
+class MonitorModel(TimestampMixin, Base):
+    """预警监控项：按调度周期性重跑同一预警口径并记录变化。"""
+
+    __tablename__ = "monitors"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "datasource_id",
+            "alert_code",
+            "alert_subject",
+            name="uq_monitors_target",
+        ),
+        CheckConstraint("state IN ('active', 'paused')", name="ck_monitors_state"),
+        CheckConstraint(
+            "last_status IS NULL OR last_status IN ('ok', 'changed', 'resolved', 'failed')",
+            name="ck_monitors_last_status",
+        ),
+        Index("ix_monitors_scope", "enterprise_id", "user_id"),
+        Index("ix_monitors_state", "state", "last_checked_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    datasource_id: Mapped[str] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="CASCADE"), nullable=False
+    )
+    alert_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    alert_subject: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    threshold_pct: Mapped[float] = mapped_column(Float, nullable=False, default=10.0)
+    schedule_spec: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    last_status: Mapped[str | None] = mapped_column(String(20))
+    last_value: Mapped[float | None] = mapped_column(Float)
+    last_detail: Mapped[str | None] = mapped_column(Text)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MonitorRunModel(Base):
+    """一次监控检查的结果快照。"""
+
+    __tablename__ = "monitor_runs"
+    __table_args__ = (Index("ix_monitor_runs_monitor", "monitor_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    monitor_id: Mapped[str] = mapped_column(
+        ForeignKey("monitors.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    summary: Mapped[str | None] = mapped_column(Text)
+    value: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class WebhookEndpointModel(TimestampMixin, Base):
+    """企业 Webhook：URL 加密存储，接口只回脱敏地址。"""
+
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (Index("ix_webhook_endpoints_enterprise", "enterprise_id"),)
+
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    enterprise_id: Mapped[str] = mapped_column(
+        ForeignKey("enterprises.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    url_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_status: Mapped[str | None] = mapped_column(String(20))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

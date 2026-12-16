@@ -1011,6 +1011,9 @@ def _signals(
                         f"仅 {low_rate:.1f}%，低于整体 {conversion_pct:.1f}%"
                         f"（{low.total:,} 条记录）。"
                     ),
+                    code="group_low",
+                    subject=display(low.name),
+                    value=round(low_rate, 4),
                 )
             )
             if conversion_pct - low_rate >= 3:
@@ -1062,6 +1065,9 @@ def _signals(
                     level="warning" if gap >= 10 else "info",
                     title=f"月度{label}最高为 {best[0]}（{best[1]:.1f}%）",
                     detail=detail,
+                    code="month_peak",
+                    subject=best[0],
+                    value=round(best[1], 4),
                 )
             )
             insights.append(
@@ -1081,6 +1087,9 @@ def _signals(
                     level="info",
                     title=f"{best.label}记录量最高",
                     detail=f"{best.total:,} 条；最低为 {worst.label} 的 {worst.total:,} 条。",
+                    code="month_peak",
+                    subject=best.label,
+                    value=float(best.total),
                 )
             )
             insights.append(
@@ -1098,6 +1107,9 @@ def _signals(
                 level="warning",
                 title=f"存在 {quality.missing_cells:,} 个缺失单元格",
                 detail=f"字段完整度 {quality.non_null_pct:.1f}%，建议在分析前补齐。",
+                code="missing_cells",
+                subject=None,
+                value=float(quality.missing_cells),
             )
         )
     insights.append(

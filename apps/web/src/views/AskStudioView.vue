@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
   ArrowUpRight, Check, ChevronDown, Database, Ghost, GitBranch, ImagePlus, LoaderCircle,
   MessageSquareText, Moon, PanelLeftClose, PanelLeftOpen, Plus, Quote, RefreshCw, Send, Settings2,
-  ShieldCheck, Sparkles, SquarePen, Stethoscope, Sun, Trash2,
+  ShieldCheck, Sparkles, SquarePen, Star, Stethoscope, Sun, Trash2,
 } from "@lucide/vue";
 
 import AskAmbientBackdrop from "@/components/AskAmbientBackdrop.vue";
@@ -20,6 +20,7 @@ import { clearStoredWallpaper, readStoredWallpaper, saveStoredWallpaper } from "
 import { useAuthStore } from "@/stores/authStore";
 import { useDatasourceStore } from "@/stores/datasourceStore";
 import { useModelStore } from "@/stores/modelStore";
+import { usePersonalStore } from "@/stores/personalStore";
 import { useRunStore } from "@/stores/runStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
@@ -35,6 +36,7 @@ const datasources = useDatasourceStore();
 const models = useModelStore();
 const sessions = useSessionStore();
 const runs = useRunStore();
+const personal = usePersonalStore();
 const { isDark, toggleTheme } = useTheme();
 
 const question = ref("");
@@ -366,6 +368,25 @@ function openDatasources(): void {
   void router.push("/datasources");
 }
 
+async function toggleSessionFavorite(item: {
+  id: string;
+  title: string;
+  updated_at?: string;
+}): Promise<void> {
+  try {
+    const active = await personal.toggleFavorite({
+      target_type: "session",
+      target_key: item.id,
+      title: item.title,
+      subtitle: item.updated_at ?? null,
+      meta: { session_id: item.id, datasource_id: selectedWorkspaceId.value },
+    });
+    feedback.value = active ? "已收藏这个会话，可在个人中心查看" : "已取消收藏";
+  } catch (caught) {
+    actionError.value = caught instanceof Error ? caught.message : "收藏失败";
+  }
+}
+
 function openSettings(): void {
   void router.push("/settings/model");
 }
@@ -548,7 +569,7 @@ watch(() => runs.currentRun?.status, async (status) => {
 onMounted(async () => {
   window.addEventListener("keydown", onGlobalKeydown);
   void restoreWallpaper();
-  await Promise.allSettled([datasources.load(), models.load(), sessions.load()]);
+  await Promise.allSettled([datasources.load(), models.load(), sessions.load(), personal.loadFavorites()]);
   const requested = route.query.workspace;
   if (typeof requested === "string" && readyDatasources.value.some((item) => item.id === requested)) {
     selectedWorkspaceId.value = requested;
@@ -651,6 +672,19 @@ onBeforeUnmount(() => {
           <span class="ss-copy">
             <strong>{{ item.title }}</strong>
             <small>{{ sessionTime(item.last_message_at ?? item.updated_at) }}</small>
+          </span>
+          <span
+            class="ss-branch"
+            :class="{ active: personal.isFavorite('session', item.id) }"
+            role="button"
+            tabindex="0"
+            title="收藏到个人中心"
+            aria-label="收藏到个人中心"
+            @click.stop="toggleSessionFavorite(item)"
+            @keydown.enter.stop.prevent="toggleSessionFavorite(item)"
+            @keydown.space.stop.prevent="toggleSessionFavorite(item)"
+          >
+            <Star :size="12" :fill="personal.isFavorite('session', item.id) ? 'currentColor' : 'none'" />
           </span>
           <span
             class="ss-branch"

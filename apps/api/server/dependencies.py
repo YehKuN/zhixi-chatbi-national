@@ -25,12 +25,14 @@ from application.mcp_service import McpServerService
 from application.metric_permissions import MetricPermissionResolver
 from application.model_capability_probe import LangChainModelCapabilityProbe
 from application.model_profiles import ModelProfileService
+from application.personal_service import PersonalService
 from application.reports import ReportService
 from application.schedule_service import ScheduleService
 from application.script_workspace import SessionWorkspaceManager
 from application.secret_cipher import SecretCipher
 from application.semantic_service import SemanticService
 from application.sessions import SessionService
+from application.webhook_service import WebhookService
 from application.what_if_service import WhatIfService
 from contracts.errors import AppError, ErrorCode
 from fastapi import Depends, Request
@@ -394,6 +396,41 @@ def get_dataset_overview_service(
         datasources,
         request.app.state.overview_cache,
         query_timeout_seconds=settings.query_timeout_seconds,
+    )
+
+
+def get_personal_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    overviews: Annotated[DatasetOverviewService, Depends(get_dataset_overview_service)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> PersonalService:
+    """个人关注与监控：必须登录，按企业 + 用户双重隔离。"""
+
+    if auth is None:
+        raise AppError(ErrorCode.AUTH_REQUIRED, "请先登录后再访问", status_code=401)
+    return PersonalService(
+        db,
+        enterprise_id=auth.enterprise.id,
+        user_id=auth.user.id,
+        overviews=overviews,
+    )
+
+
+def get_webhook_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    cipher: Annotated[SecretCipher, Depends(get_cipher)],
+    auth: Annotated[AuthContext | None, Depends(get_auth_scope)],
+) -> WebhookService:
+    """企业 Webhook 配置；仅开发环境允许指向本机，便于本地回调验收。"""
+
+    if auth is None:
+        raise AppError(ErrorCode.AUTH_REQUIRED, "请先登录后再访问", status_code=401)
+    return WebhookService(
+        db,
+        enterprise_id=auth.enterprise.id,
+        cipher=cipher,
+        allow_private_hosts=settings.app_env == "development",
     )
 
 

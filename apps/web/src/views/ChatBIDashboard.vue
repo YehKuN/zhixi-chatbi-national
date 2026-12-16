@@ -5,8 +5,8 @@ import type { ECharts, EChartsOption } from "echarts";
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, Bell, BrainCircuit,
   Check, ChevronDown, CircleHelp, Clock3, Database, Download, FileSpreadsheet, FileText, Layers,
-  LayoutDashboard, Lightbulb, LogOut, MessageSquareText, Moon, MoreHorizontal, Plus, RefreshCw,
-  Send, Settings2, Share2, ShieldCheck, Sparkles, Stethoscope, Sun, TrendingUp, Upload, Wallet,
+  LayoutDashboard, Lightbulb, LogOut, MessageSquareText, Moon, MoreHorizontal, Plus, Radar, RefreshCw,
+  Send, Settings2, Share2, ShieldCheck, Sparkles, Star, Stethoscope, Sun, TrendingUp, Upload, Wallet,
 } from "@lucide/vue";
 import { useRoute, useRouter } from "vue-router";
 import AskAnswerChart from "@/components/AskAnswerChart.vue";
@@ -23,7 +23,7 @@ import { getDatasetOverview } from "@/api/datasources";
 import { createReport, listReports } from "@/api/reports";
 import { listRunArtifacts } from "@/api/runs";
 import { isSafeChartMime } from "@/lib/artifactContent";
-import type { DatasetOverview, Report, Run, Scalar, TableData } from "@/api/types";
+import type { DatasetAlert, DatasetOverview, Report, Run, Scalar, TableData } from "@/api/types";
 import { downloadCsv, downloadText, rowsToCsv, safeFilename, todayStamp } from "@/lib/dataExport";
 import { buildReportChart, chartScore } from "@/lib/reportChart";
 import type { ReportChartPayload } from "@/lib/reportChart";
@@ -31,6 +31,7 @@ import { useTheme } from "@/lib/theme";
 import { useDatasourceStore } from "@/stores/datasourceStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useModelStore } from "@/stores/modelStore";
+import { usePersonalStore } from "@/stores/personalStore";
 import { useRunStore } from "@/stores/runStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
@@ -64,6 +65,7 @@ const datasources = useDatasourceStore();
 const models = useModelStore();
 const sessions = useSessionStore();
 const runs = useRunStore();
+const personal = usePersonalStore();
 const activeSection = ref<Section>("dashboard");
 const question = ref("");
 const isAnalyzing = ref(false);
@@ -72,8 +74,7 @@ const queryDock = ref<HTMLElement | null>(null);
 const pageScroll = ref<HTMLElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const toast = ref<{ message: string; kind: ToastKind } | null>(null);
-const notifications = ref<AppNotification[]>([]);
-const notificationOpen = ref(false);
+const notifications = ref<AppNotification[]>([]);const notificationOpen = ref(false);
 let notificationSeq = 0;
 const seededAlertKeys = new Set<string>();
 const syncedDatasourceIds = new Set<string>();
@@ -1511,6 +1512,88 @@ async function askFollowUp() {
 function showAlerts() {
   notificationOpen.value = true;
 }
+
+function currentDatasourceId(): string {
+  return datasourceReady.value?.id ?? preferredDatasourceId.value ?? "";
+}
+
+/** 预警没有独立 ID，用「数据源 + 预警类型 + 主体」合成稳定键。 */
+function alertFavoriteKey(alert: DatasetAlert): string {
+  return `${currentDatasourceId()}::${alert.code ?? alert.title}::${alert.subject ?? ""}`;
+}
+
+function isAlertFavorite(alert: DatasetAlert): boolean {
+  return personal.isFavorite("alert", alertFavoriteKey(alert));
+}
+
+function isAlertMonitored(alert: DatasetAlert): boolean {
+  return personal.isMonitored(
+    currentDatasourceId(),
+    alert.code ?? "",
+    alert.subject ?? "",
+  );
+}
+
+async function toggleAlertFavorite(alert: DatasetAlert): Promise<void> {
+  try {
+    const active = await personal.toggleFavorite({
+      target_type: "alert",
+      target_key: alertFavoriteKey(alert),
+      title: alert.title,
+      subtitle: overview.value?.datasource_name ?? null,
+      meta: {
+        datasource_id: currentDatasourceId(),
+        code: alert.code ?? null,
+        subject: alert.subject ?? null,
+        detail: alert.detail,
+        level: alert.level,
+      },
+    });
+    notify(active ? "已关注这条预警，可在个人中心查看" : "已取消关注", "success", {
+      title: active ? "已关注" : "已取消关注",
+      record: active,
+    });
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "关注失败", "warning");
+  }
+}
+
+async function createMonitorFromAlert(alert: DatasetAlert): Promise<void> {  const datasourceId = currentDatasourceId();
+  if (datasourceId === "" || alert.code === null || alert.code === undefined) {
+    notify("这条预警缺少可重放的口径，暂不支持监控", "warning");
+    return;
+  }
+  try {
+    await personal.addMonitor({
+      datasource_id: datasourceId,
+      alert_code: alert.code,
+      alert_subject: alert.subject ?? "",
+      title: alert.title,
+      threshold_pct: 10,
+      schedule_spec: "daily:09:00",
+    });
+    notify("已创建监控，可在个人中心立即检查或暂停", "success", {
+      title: "监控已创建",
+    });
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "创建监控失败", "warning");
+  }
+}
+async function toggleReportFavorite(item: Report): Promise<void> {
+  try {
+    const active = await personal.toggleFavorite({
+      target_type: "report",
+      target_key: item.id,
+      title: item.title,
+      subtitle: new Date(item.created_at).toLocaleString("zh-CN", { hour12: false }),
+      meta: { session_id: item.session_id, run_id: item.run_id },
+    });
+    notify(active ? "已收藏这份报告" : "已取消收藏", "success");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "收藏失败", "warning");
+  }
+}
+
 function openDatasources() { void router.push("/datasources"); }
 function openModelSettings() { void router.push("/settings/model"); }
 async function handleLogout() {
@@ -1612,7 +1695,13 @@ watch(() => runs.currentRun?.status, async (status) => {
 onMounted(async () => {
   document.addEventListener("pointerdown", handleDocumentPointerDown);
   document.addEventListener("keydown", handleDocumentKeydown);
-  await Promise.allSettled([datasources.load(), models.load(), sessions.load()]);
+  await Promise.allSettled([
+    datasources.load(),
+    models.load(),
+    sessions.load(),
+    personal.loadFavorites(),
+    personal.loadMonitors(),
+  ]);
   const queryWorkspace = route.query.workspace;
   if (typeof queryWorkspace === "string" && readyDatasources.value.some((item) => item.id === queryWorkspace)) {
     preferredDatasourceId.value = queryWorkspace;
@@ -1664,11 +1753,11 @@ onBeforeUnmount(() => {
       <div class="side-divider" />
       <div class="side-label side-label-actions"><span>数据资源</span><button type="button" class="tiny-icon interactive" title="导入数据" @click="openUpload"><Plus :size="14" /></button></div>
       <button type="button" class="source-link interactive" @click="openDatasources"><i class="source-dot" /><span class="source-copy"><strong>{{ datasourceLabel }}</strong><small>{{ datasourceMeta }}</small></span><MoreHorizontal :size="15" class="dim" /></button>
-      <div class="side-bottom"><div class="engine-card"><div class="engine-heading"><span class="engine-icon"><Sparkles :size="13" /></span><strong>AI 分析引擎</strong><em>{{ liveAgentReady ? "LIVE" : "待配置" }}</em></div><p>{{ liveAgentReady ? activeModel?.model_name + " · 已激活" : "连接真实数据并激活模型" }}</p><div class="engine-meter"><i /></div><small>{{ liveAgentReady ? "Agent · SQL 网关 · DataLink" : "尚未具备真实分析条件" }}</small></div><div class="profile-wrap"><div v-if="profileOpen" class="profile-backdrop" @click="profileOpen = false" /><div v-if="profileOpen" class="profile-popover"><div class="profile-popover-head"><span class="avatar">{{ auth.avatarText }}</span><span class="profile-popover-name"><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.roleLabel }} · {{ auth.user?.username ?? "-" }}</small></span></div><div class="profile-row"><span>所属企业</span><strong>{{ auth.enterprise?.name ?? "未绑定企业" }}</strong></div><div class="profile-row"><span>企业 ID</span><strong class="profile-code">{{ auth.enterprise?.code ?? "-" }}</strong></div><button type="button" class="profile-menu-link interactive" @click="openModelSettings"><Settings2 :size="14" />模型与引擎设置</button><button type="button" class="profile-logout-button interactive" @click="handleLogout"><LogOut :size="14" />退出登录</button></div><button type="button" class="profile-link interactive" :class="{ active: profileOpen }" @click="profileOpen = !profileOpen"><span class="avatar">{{ auth.avatarText }}</span><span><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.enterprise?.name ?? "未绑定企业" }}</small></span><MoreHorizontal :size="16" /></button></div></div>
+      <div class="side-bottom"><div class="engine-card"><div class="engine-heading"><span class="engine-icon"><Sparkles :size="13" /></span><strong>AI 分析引擎</strong><em>{{ liveAgentReady ? "LIVE" : "待配置" }}</em></div><p>{{ liveAgentReady ? activeModel?.model_name + " · 已激活" : "连接真实数据并激活模型" }}</p><div class="engine-meter"><i /></div><small>{{ liveAgentReady ? "Agent · SQL 网关 · DataLink" : "尚未具备真实分析条件" }}</small></div><div class="profile-wrap"><div v-if="profileOpen" class="profile-backdrop" @click="profileOpen = false" /><div v-if="profileOpen" class="profile-popover"><div class="profile-popover-head"><span class="avatar">{{ auth.avatarText }}</span><span class="profile-popover-name"><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.roleLabel }} · {{ auth.user?.username ?? "-" }}</small></span></div><div class="profile-row"><span>所属企业</span><strong>{{ auth.enterprise?.name ?? "未绑定企业" }}</strong></div><div class="profile-row"><span>企业 ID</span><strong class="profile-code">{{ auth.enterprise?.code ?? "-" }}</strong></div><button type="button" class="profile-menu-link interactive" @click="router.push('/me')"><Star :size="14" />个人中心</button><button type="button" class="profile-menu-link interactive" @click="openModelSettings"><Settings2 :size="14" />模型与引擎设置</button><button type="button" class="profile-logout-button interactive" @click="handleLogout"><LogOut :size="14" />退出登录</button></div><button type="button" class="profile-link interactive" :class="{ active: profileOpen }" @click="profileOpen = !profileOpen"><span class="avatar">{{ auth.avatarText }}</span><span><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.enterprise?.name ?? "未绑定企业" }}</small></span><MoreHorizontal :size="16" /></button></div></div>
     </aside>
 
     <main class="main-area">
-      <header class="topbar"><div class="crumb"><span>工作空间</span><i>/</i><strong>{{ activeTitle }}</strong><span class="realtime"><i />真实数据</span></div><div class="top-actions"><div class="time-label"><i />{{ formatTime(lastUpdated) }} <span>·</span> {{ todayLabel }}</div><button class="icon-action interactive" type="button" title="帮助中心" @click="notify('帮助中心即将开放，欢迎继续探索工作台', 'info')"><CircleHelp :size="17" /></button><button class="icon-action interactive" type="button" title="刷新数据" @click="refreshDashboard"><RefreshCw :size="16" /></button><div class="notification-wrap"><div v-if="notificationOpen" class="notification-backdrop" @click="notificationOpen = false" /><button class="icon-action interactive notification-icon" :class="{ active: notificationOpen }" type="button" :title="unreadCount ? unreadCount + ' 条未读消息' : '消息提醒'" :aria-expanded="notificationOpen" aria-haspopup="dialog" @click="toggleNotificationList"><Bell :size="17" /><span v-if="unreadCount" class="notification-badge">{{ unreadCount > 9 ? "9+" : unreadCount }}</span><i v-else-if="alertCount" class="bell-dot" /></button><div v-if="notificationOpen" class="notification-popover" role="dialog" aria-label="消息提醒"><header class="notification-head"><div><strong>消息提醒</strong><small>{{ unreadCount ? unreadCount + " 条未读" : "全部已读" }}</small></div><button v-if="unreadCount" type="button" class="notification-head-action interactive" @click="markAllNotificationsRead">全部已读</button></header><div class="notification-list"><button v-for="item in notifications" :key="item.id" type="button" class="notification-row interactive" :class="['notif-' + item.kind, { unread: !item.read }]" @click="openNotification(item)"><span class="notif-icon"><Check v-if="item.kind === 'success'" :size="13" /><AlertTriangle v-else-if="item.kind === 'warning'" :size="13" /><Sparkles v-else :size="13" /></span><span class="notif-body"><span class="notif-meta"><strong>{{ item.title }}</strong><em>{{ formatNotificationTime(item.createdAt) }}</em></span><small>{{ item.detail }}</small></span><i v-if="!item.read" class="notif-dot" /></button><div v-if="notifications.length === 0" class="notification-empty"><Bell :size="20" /><strong>暂无消息</strong><span>智能问数或经营诊断完成后，会在这里留下提醒。</span></div></div><footer class="notification-foot"><span>仅保留最近 30 条</span><button v-if="notifications.length > unreadCount" type="button" class="interactive" @click="clearReadNotifications">清除已读</button></footer></div></div><button class="icon-action interactive" type="button" :title="isDark ? '切换日间模式' : '切换夜间模式'" @click="toggleTheme"><Sun v-if="isDark" :size="17" /><Moon v-else :size="17" /></button><button type="button" class="primary-action interactive" @click="openUpload"><Upload :size="14" />导入数据</button></div></header>
+      <header class="topbar"><div class="crumb"><span>工作空间</span><i>/</i><strong>{{ activeTitle }}</strong><span class="realtime"><i />真实数据</span></div><div class="top-actions"><div class="time-label"><i />{{ formatTime(lastUpdated) }} <span>·</span> {{ todayLabel }}</div><button class="icon-action interactive" type="button" title="帮助中心" @click="router.push('/help')"><CircleHelp :size="17" /></button><button class="icon-action interactive" type="button" title="刷新数据" @click="refreshDashboard"><RefreshCw :size="16" /></button><div class="notification-wrap"><div v-if="notificationOpen" class="notification-backdrop" @click="notificationOpen = false" /><button class="icon-action interactive notification-icon" :class="{ active: notificationOpen }" type="button" :title="unreadCount ? unreadCount + ' 条未读消息' : '消息提醒'" :aria-expanded="notificationOpen" aria-haspopup="dialog" @click="toggleNotificationList"><Bell :size="17" /><span v-if="unreadCount" class="notification-badge">{{ unreadCount > 9 ? "9+" : unreadCount }}</span><i v-else-if="alertCount" class="bell-dot" /></button><div v-if="notificationOpen" class="notification-popover" role="dialog" aria-label="消息提醒"><header class="notification-head"><div><strong>消息提醒</strong><small>{{ unreadCount ? unreadCount + " 条未读" : "全部已读" }}</small></div><button v-if="unreadCount" type="button" class="notification-head-action interactive" @click="markAllNotificationsRead">全部已读</button></header><div class="notification-list"><button v-for="item in notifications" :key="item.id" type="button" class="notification-row interactive" :class="['notif-' + item.kind, { unread: !item.read }]" @click="openNotification(item)"><span class="notif-icon"><Check v-if="item.kind === 'success'" :size="13" /><AlertTriangle v-else-if="item.kind === 'warning'" :size="13" /><Sparkles v-else :size="13" /></span><span class="notif-body"><span class="notif-meta"><strong>{{ item.title }}</strong><em>{{ formatNotificationTime(item.createdAt) }}</em></span><small>{{ item.detail }}</small></span><i v-if="!item.read" class="notif-dot" /></button><div v-if="notifications.length === 0" class="notification-empty"><Bell :size="20" /><strong>暂无消息</strong><span>智能问数或经营诊断完成后，会在这里留下提醒。</span></div></div><footer class="notification-foot"><span>仅保留最近 30 条</span><button v-if="notifications.length > unreadCount" type="button" class="interactive" @click="clearReadNotifications">清除已读</button></footer></div></div><button class="icon-action interactive" type="button" :title="isDark ? '切换日间模式' : '切换夜间模式'" @click="toggleTheme"><Sun v-if="isDark" :size="17" /><Moon v-else :size="17" /></button><button type="button" class="primary-action interactive" @click="openUpload"><Upload :size="14" />导入数据</button></div></header>
       <div ref="pageScroll" class="page-scroll"><div class="page-content">
         <template v-if="activeSection === 'dashboard' || activeSection === 'query'">
           <section class="page-heading cockpit-heading"><div><h1 class="serif-title">{{ greeting }}，让数据 <span>回答问题</span>。</h1><p>用自然语言探索业务，让每一份洞察都有据可查。</p></div><div class="heading-actions"><button type="button" class="outline-action interactive" @click="exportDashboardCsv"><FileSpreadsheet :size="14" />导出数据</button><button type="button" class="date-range interactive" @click="notify(overview ? '当前视图基于「' + overview.datasource_name + '」实时聚合，共 ' + formatCount(overview.row_count) + ' 条真实记录' : '尚未读取到真实数据源', 'info')"><Clock3 :size="15" />{{ dateRangeLabel }}<ChevronDown :size="13" /></button></div></section>
@@ -1683,7 +1772,7 @@ onBeforeUnmount(() => {
           <section class="bottom-grid">
             <article class="panel channel-panel"><header class="panel-heading compact-heading"><div><div class="panel-kicker">分组结构</div><h2>{{ distribution?.title ?? "字段分布" }}</h2></div><button type="button" class="menu-button interactive" @click="selectSection('reports')"><MoreHorizontal :size="18" /></button></header><div v-if="distribution" class="channel-content"><div ref="channelHost" class="channel-chart" role="img" :aria-label="distribution.title + '环图'" /><div class="channel-legend"><button v-for="item in channelLegend" :key="item.name" type="button" class="interactive" @click="notify(item.name + '占全部记录 ' + item.value, 'info')"><i :class="item.color" />{{ item.name }}<strong>{{ item.value }}</strong></button></div></div><div v-else class="data-empty channel-empty"><span>当前数据源暂无可分组字段</span></div></article>
             <article class="panel region-panel"><header class="panel-heading compact-heading"><div><div class="panel-kicker">分组表现</div><h2>{{ ranking?.title ?? "分组排名" }}</h2></div><button type="button" class="range-mini interactive" @click="notify('已按' + (ranking?.metric_label ?? '占比') + '由高到低排序', 'info')">全量 <ChevronDown :size="12" /></button></header><div v-if="ranking" ref="regionHost" class="region-chart" role="img" :aria-label="ranking.title + '横向柱状图'" /><div v-else class="region-chart data-empty chart-empty"><span>当前数据源暂无可排名分组</span></div><div v-if="ranking" class="region-foot"><span><i class="legend-dot cyan" />{{ ranking.label }} · {{ ranking.metric_label }}</span><strong>{{ ranking.items[0]?.name }} {{ ranking.items[0]?.conversion_pct ?? ranking.items[0]?.share_pct }}%</strong><button type="button" @click="notify('排名由当前数据源实时聚合', 'info')">数据口径 <CircleHelp :size="12" /></button></div></article>
-            <article class="panel alert-panel"><header class="panel-heading compact-heading"><div><div class="panel-kicker">数据监测</div><h2>数据预警 <em v-if="alertCount" class="alert-count">{{ alertCount }}</em></h2></div><button type="button" class="text-action interactive" @click="showAlerts">查看全部 <ArrowUpRight :size="13" /></button></header><button v-for="(alert, index) in alertItems" :key="alert.title" type="button" class="alert-row interactive" :class="{ 'amber-alert': alert.level === 'info' || index > 0 }" @click="notify(alert.detail, alert.level)"><i><component :is="alertIcon(alert.level)" :size="14" /></i><span><strong>{{ alert.title }}</strong><small>{{ alert.detail }}</small></span><em>{{ alert.level === "warning" ? "关注" : "分析" }}</em></button><div v-if="alertItems.length === 0" class="alert-empty"><span>当前数据源未触发预警规则</span></div><div class="alert-foot"><span><i />聚合规则运行正常</span><small>{{ formatTime(lastUpdated) }} 更新</small></div></article>
+            <article class="panel alert-panel"><header class="panel-heading compact-heading"><div><div class="panel-kicker">数据监测</div><h2>数据预警 <em v-if="alertCount" class="alert-count">{{ alertCount }}</em></h2></div><button type="button" class="text-action interactive" @click="showAlerts">查看全部 <ArrowUpRight :size="13" /></button></header><div v-for="(alert, index) in alertItems" :key="alert.title" class="alert-row interactive" :class="{ 'amber-alert': alert.level === 'info' || index > 0 }" role="button" tabindex="0" @click="notify(alert.detail, alert.level)" @keydown.enter.prevent="notify(alert.detail, alert.level)" @keydown.space.prevent="notify(alert.detail, alert.level)"><i><component :is="alertIcon(alert.level)" :size="14" /></i><span><strong>{{ alert.title }}</strong><small>{{ alert.detail }}</small></span><span class="alert-actions"><button type="button" class="alert-action" :class="{ active: isAlertFavorite(alert) }" :title="isAlertFavorite(alert) ? '取消关注' : '关注到个人中心'" :aria-label="isAlertFavorite(alert) ? '取消关注' : '关注到个人中心'" @click.stop="toggleAlertFavorite(alert)"><Star :size="12" :fill="isAlertFavorite(alert) ? 'currentColor' : 'none'" /></button><button type="button" class="alert-action" :class="{ active: isAlertMonitored(alert) }" :disabled="isAlertMonitored(alert) || !alert.code" :title="isAlertMonitored(alert) ? '已在监控中' : '创建监控，定期检查变化'" :aria-label="isAlertMonitored(alert) ? '已在监控中' : '创建监控'" @click.stop="createMonitorFromAlert(alert)"><Radar :size="12" /></button></span></div><div v-if="alertItems.length === 0" class="alert-empty"><span>当前数据源未触发预警规则</span></div><div class="alert-foot"><span><i />聚合规则运行正常</span><small>{{ formatTime(lastUpdated) }} 更新</small></div></article>
           </section>
           <section ref="queryDock" class="query-dock" :class="{ analyzing: isAnalyzing }"><div class="query-head"><div class="query-title"><span><Sparkles :size="14" /></span><strong>问问你的数据</strong><em>AI POWERED</em></div><select v-if="readyDatasources.length > 1" v-model="preferredDatasourceId" class="query-source query-source-select" aria-label="选择分析数据源"><option v-for="item in readyDatasources" :key="item.id" :value="item.id">{{ item.name }}</option></select><button v-else type="button" class="query-source interactive" @click="openDatasources"><Database :size="13" />{{ datasourceLabel }}<ChevronDown :size="13" /></button></div><div class="query-input-row"><textarea ref="queryInput" v-model="question" rows="1" aria-label="输入数据分析问题" :placeholder="queryPlaceholder" @keydown.enter.exact.prevent="submitQuestion" /><div class="query-tools"><button type="button" class="add-question interactive" title="上传数据" @click="openUpload"><Plus :size="17" /></button><i /><button type="button" class="send-button interactive" :disabled="!question.trim() || isAnalyzing" :aria-label="isAnalyzing ? '正在分析' : '发送问题'" @click="submitQuestion"><span v-if="isAnalyzing" class="spinner" /><Send v-else :size="15" /></button></div></div><div class="query-foot"><div class="prompt-list"><span>试试</span><button v-for="prompt in prompts" :key="prompt" type="button" class="prompt-chip interactive" @click="setPrompt(prompt)">{{ prompt }}</button></div><span class="secure-note"><ShieldCheck :size="12" />只读分析 · 数据安全</span></div></section>
           <section class="answer-card"><span class="answer-glyph"><Sparkles :size="16" /></span><div class="answer-body"><div><em>{{ isAnalyzing ? "ANALYZING" : "DATA INSIGHT" }}</em><span><i />{{ analysisSource }}</span></div><p><strong>{{ latestQuestion }}</strong>{{ aiConclusion }}</p></div><button type="button" class="evidence-button interactive" @click="selectSection('reports')"><ShieldCheck :size="14" />查看证据 <span>↗</span></button></section>
@@ -1711,6 +1800,7 @@ onBeforeUnmount(() => {
             <div v-if="savedReports.length" class="saved-list">
               <div v-for="item in savedReports" :key="item.id" class="saved-row">
                 <span class="saved-copy"><strong>{{ item.title }}</strong><small>{{ new Date(item.created_at).toLocaleString("zh-CN", { hour12: false }) }}</small></span>
+                <button class="outline-action interactive" type="button" :title="personal.isFavorite('report', item.id) ? '取消收藏' : '收藏到个人中心'" :aria-label="personal.isFavorite('report', item.id) ? '取消收藏' : '收藏到个人中心'" @click="toggleReportFavorite(item)"><Star :size="14" :fill="personal.isFavorite('report', item.id) ? 'currentColor' : 'none'" /></button>
                 <button class="outline-action interactive" type="button" @click="copyReportShareLink(item)">
                   <Share2 :size="14" />复制分享链接
                 </button>

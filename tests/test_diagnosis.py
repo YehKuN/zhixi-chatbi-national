@@ -46,6 +46,29 @@ def test_diagnosis_capabilities_detects_measure_time_and_dimension(client) -> No
     assert capabilities["masked_fields"] == []
 
 
+_DECIMAL_ORDERS = (
+    b"order_date,region,order_amount,sales_rep\n"
+    b"2026-09-03,East,100.50,Alice\n"
+    b"2026-09-10,South,50.25,Bob\n"
+    b"2026-10-02,East,160.75,Alice\n"
+    b"2026-10-08,South,20.10,Bob\n"
+)
+
+
+def test_diagnosis_capabilities_treats_decimal_columns_as_measures(client) -> None:
+    """带小数的金额列会被推断为 DECIMAL(p,s)，不能被误判为分组维度。"""
+
+    datasource_id = _ready_datasource(client, _DECIMAL_ORDERS, name="Decimal fixture")
+    capabilities = unwrap(
+        client.get(f"/datasources/{datasource_id}/diagnosis/capabilities")
+    )
+
+    assert capabilities["ready"] is True
+    assert "order_amount" in [item["name"] for item in capabilities["measures"]]
+    assert "order_amount" not in [item["name"] for item in capabilities["dimensions"]]
+    assert capabilities["default_measure"] == "order_amount"
+
+
 def test_diagnosis_decomposes_contributions_and_verifies_invariants(client) -> None:
     datasource_id = _ready_datasource(client, _MONTHLY_ORDERS)
 

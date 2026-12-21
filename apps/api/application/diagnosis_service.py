@@ -149,6 +149,18 @@ _COLUMN_LABELS = {
     "subscribed_flag": "营销认购",
     "purchased_flag": "购买转化",
     "converted_flag": "转化",
+    "gross_profit": "毛利",
+    "cost_amount": "成本",
+    "expense_amount": "费用",
+    "net_profit": "净利润",
+    "paid_flag": "回款订单数",
+    "customer_name": "客户名称",
+    "customer_segment": "客户分层",
+    "product": "产品线",
+    "payment_status": "回款状态",
+    "sales_rep": "销售代表",
+    "city": "城市",
+    "industry": "行业",
 }
 _MONTH_NAMES = {
     "jan": 1,
@@ -813,16 +825,22 @@ def _order_column(context: _SourceContext, time_column: SchemaColumnRead) -> Sch
     return context.by_name.get("month_num")
 
 
+def _base_type(raw: str) -> str:
+    """把 DECIMAL(8,2)、TIMESTAMP(3) 等参数化类型归一到基础类型名。"""
+
+    return raw.upper().split("(", 1)[0].strip()
+
+
 def _is_numeric(column: SchemaColumnRead) -> bool:
-    return column.type.upper() in _NUMERIC_TYPES
+    return _base_type(column.type) in _NUMERIC_TYPES
 
 
 def _is_boolean(column: SchemaColumnRead) -> bool:
-    return column.type.upper() in _BOOLEAN_TYPES
+    return _base_type(column.type) in _BOOLEAN_TYPES
 
 
 def _is_time_type(column: SchemaColumnRead) -> bool:
-    return column.type.upper() in _TIME_TYPES
+    return _base_type(column.type) in _TIME_TYPES
 
 
 def _looks_like_time_name(name: str) -> bool:

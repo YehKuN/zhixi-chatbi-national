@@ -29,6 +29,7 @@ _TARGET_COLUMNS = (
     "subscribed_flag",
     "revenue_flag",
     "converted_flag",
+    "paid_flag",
     "purchase",
     "subscribed",
     "revenue",
@@ -89,6 +90,7 @@ _TARGET_LABELS = {
     "converted_flag": "转化率",
     "converted": "转化率",
     "conversion_flag": "转化率",
+    "paid_flag": "回款达成率",
 }
 _CATEGORY_LABELS = {
     "traffic_type": "流量来源",
@@ -153,6 +155,7 @@ _GROUP_VALUE_LABELS = {
     },
 }
 _NUMERIC_LABELS = {
+    "order_amount": ("平均订单金额", "cny"),
     "balance": ("平均账户余额", "currency"),
     "page_values": ("平均页面价值", "number"),
     "age": ("平均年龄", "age"),
@@ -812,6 +815,8 @@ def _metrics(
 def _format_numeric_metric(value: float, unit: str) -> str:
     if unit == "currency":
         return f"€{value:,.0f}"
+    if unit == "cny":
+        return f"¥{value:,.0f}"
     if unit == "age":
         return f"{value:.0f} 岁"
     if unit == "seconds":

@@ -575,6 +575,12 @@ onMounted(async () => {
     selectedWorkspaceId.value = requested;
     void router.replace({ path: "/ask" });
   }
+  // 支持从「指标口径」等处带着问题直接进入工作台。
+  const requestedQuestion = route.query.q;
+  if (typeof requestedQuestion === "string" && requestedQuestion.trim() !== "") {
+    question.value = requestedQuestion.trim().slice(0, 500);
+    void router.replace({ path: "/ask" });
+  }
   if (selectedWorkspaceId.value === null
     || !readyDatasources.value.some((item) => item.id === selectedWorkspaceId.value)) {
     selectedWorkspaceId.value = readyDatasources.value[0]?.id ?? null;

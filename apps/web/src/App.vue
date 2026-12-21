@@ -86,7 +86,7 @@ async function handleLogout(): Promise<void> {
         <RouterLink to="/workspace"><LayoutDashboard :size="15" />工作台</RouterLink>
         <RouterLink to="/datasources"><Database :size="15" />数据资产</RouterLink>
         <RouterLink to="/settings/model"><Settings2 :size="15" />模型设置</RouterLink>
-        <RouterLink to="/enterprise"><ShieldCheck :size="15" />企业治理</RouterLink>
+        <RouterLink v-if="auth.isEnterpriseAdmin" to="/enterprise"><ShieldCheck :size="15" />企业治理</RouterLink>
       </nav>
       <div class="app-topbar-end">
         <div class="topbar-date"><CalendarDays :size="14" aria-hidden="true" />{{ todayLabel }}</div>

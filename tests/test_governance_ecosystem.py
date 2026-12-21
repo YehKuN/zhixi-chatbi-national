@@ -319,6 +319,89 @@ def test_weekly_report_job_records_run(client: TestClient) -> None:
     assert client.delete(f"/enterprise/schedules/{job['id']}", headers=owner).status_code == 200
 
 
+def test_schedule_pushes_to_webhook_when_enabled(client: TestClient, monkeypatch) -> None:
+    _, _, owner = _register_enterprise(client, username="schedule_push_owner")
+    datasource_id = _upload_csv(client, owner)
+    hook = client.post(
+        "/enterprise/webhooks",
+        headers=owner,
+        json={"name": "运营群", "url": "https://example.com/hook"},
+    )
+    assert hook.status_code == 201, hook.text
+
+    captured: list[dict[str, object]] = []
+
+    class _FakeResponse:
+        status_code = 200
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> bool:
+            return False
+
+        async def post(self, url, json=None):
+            captured.append({"url": url, "json": json})
+            return _FakeResponse()
+
+    monkeypatch.setattr("application.webhook_service.httpx.AsyncClient", _FakeClient)
+
+    created = client.post(
+        "/enterprise/schedules",
+        headers=owner,
+        json={
+            "kind": "anomaly_scan",
+            "datasource_id": datasource_id,
+            "schedule_spec": "every:60",
+            "config": {"push_webhook": True},
+        },
+    )
+    assert created.status_code == 201, created.text
+    job = created.json()["data"]
+    run = client.post(f"/enterprise/schedules/{job['id']}/run", headers=owner)
+    assert run.status_code == 200, run.text
+    assert captured, "开启推送的订阅任务执行后应推送 Webhook"
+    payload = captured[-1]["json"]
+    assert payload["event"].startswith("schedule.")
+    assert payload["job"]["id"] == job["id"]
+    assert payload["markdown"]
+
+    before = len(captured)
+    silent = client.post(
+        "/enterprise/schedules",
+        headers=owner,
+        json={
+            "kind": "anomaly_scan",
+            "datasource_id": datasource_id,
+            "schedule_spec": "every:60",
+            "config": {},
+        },
+    ).json()["data"]
+    client.post(f"/enterprise/schedules/{silent['id']}/run", headers=owner)
+    assert len(captured) == before
+
+
+def test_analyst_can_create_subscription(client: TestClient) -> None:
+    code, _, _ = _register_enterprise(client, username="sub_owner")
+    _, analyst = _join_employee(client, code, "sub_analyst")
+    created = client.post(
+        "/enterprise/schedules",
+        headers=analyst,
+        json={
+            "kind": "weekly_report",
+            "datasource_id": None,
+            "schedule_spec": "every:60",
+            "config": {"push_webhook": True},
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["data"]["config"]["push_webhook"] is True
+
+
 SALES_HEADER = (
     "order_date,region,channel,order_amount,gross_profit,"
     "customer_segment,payment_status\n"

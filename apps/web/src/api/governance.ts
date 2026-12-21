@@ -87,6 +87,11 @@ export interface ScheduleRun {
   error_message: string | null;
 }
 
+export interface ScheduleRunList {
+  items: ScheduleRun[];
+  total: number;
+}
+
 export function listAccessPolicies(): Promise<AccessPolicyList> {
   return requestJson<AccessPolicyList>("/enterprise/access-policies");
 }
@@ -184,8 +189,29 @@ export function deleteSchedule(jobId: string): Promise<{ deleted: boolean }> {
   );
 }
 
+export function updateSchedule(
+  jobId: string,
+  payload: {
+    schedule_spec?: string;
+    datasource_id?: string | null;
+    config?: Record<string, unknown>;
+    enabled?: boolean;
+  },
+): Promise<ScheduledJob> {
+  return requestJson<ScheduledJob>(
+    `/enterprise/schedules/${encodeURIComponent(jobId)}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+  );
+}
+
 export function runScheduleNow(jobId: string): Promise<ScheduleRun> {
   return requestJson<ScheduleRun>(`/enterprise/schedules/${encodeURIComponent(jobId)}/run`, {
     method: "POST",
   });
+}
+
+export function listScheduleRuns(jobId: string, limit = 10): Promise<ScheduleRunList> {
+  return requestJson<ScheduleRunList>(
+    `/enterprise/schedules/${encodeURIComponent(jobId)}/runs?limit=${limit}`,
+  );
 }

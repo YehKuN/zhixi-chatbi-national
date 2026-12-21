@@ -3,13 +3,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import * as echarts from "echarts";
 import type { ECharts, EChartsOption } from "echarts";
 import {
-  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, Bell, BrainCircuit,
+  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, Bell, BellRing, BookOpen, BrainCircuit,
   Check, ChevronDown, CircleHelp, Clock3, Database, Download, FileSpreadsheet, FileText, Layers,
   LayoutDashboard, Lightbulb, LogOut, MessageSquareText, Moon, MoreHorizontal, Plus, Radar, RefreshCw,
   Send, Settings2, Share2, ShieldCheck, Sparkles, Star, Stethoscope, Sun, TrendingUp, Upload, Wallet,
 } from "@lucide/vue";
 import { useRoute, useRouter } from "vue-router";
 import AskAnswerChart from "@/components/AskAnswerChart.vue";
+import AnomalyRadarPanel from "@/components/dashboard/AnomalyRadarPanel.vue";
+import FinancePanel from "@/components/dashboard/FinancePanel.vue";
+import MetricCatalogPanel from "@/components/dashboard/MetricCatalogPanel.vue";
+import ScenarioPanel from "@/components/dashboard/ScenarioPanel.vue";
+import SubscriptionPanel from "@/components/dashboard/SubscriptionPanel.vue";
+import type { AnomalyFinding } from "@/api/insights";
 import { getArtifactContent } from "@/api/artifacts";
 import { buildApiUrl } from "@/api/client";
 import { getDiagnosisCapabilities, parseDiagnosisQuestion, runDiagnosis } from "@/api/diagnosis";
@@ -35,7 +41,7 @@ import { usePersonalStore } from "@/stores/personalStore";
 import { useRunStore } from "@/stores/runStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
-type Section = "dashboard" | "query" | "reports" | "diagnosis" | "ledger" | "finance";
+type Section = "dashboard" | "query" | "reports" | "diagnosis" | "scenario" | "radar" | "metrics" | "ledger" | "finance" | "subscribe";
 type ToastKind = "success" | "info" | "warning";
 
 interface AppNotification {
@@ -141,10 +147,17 @@ const navItems = [
   { id: "query" as const, label: "智能问数", icon: MessageSquareText },
   { id: "reports" as const, label: "洞察报告", icon: FileText },
   { id: "diagnosis" as const, label: "经营诊断", icon: Stethoscope },
-  { id: "ledger" as const, label: "数据资产台账", icon: Layers },
-  { id: "finance" as const, label: "收支管理", icon: Wallet },
-  { id: "governance" as const, label: "企业治理", icon: ShieldCheck },
+  { id: "scenario" as const, label: "情景模拟", icon: TrendingUp },
+  { id: "radar" as const, label: "异常雷达", icon: Radar },
+  { id: "metrics" as const, label: "指标口径", icon: BookOpen },
+  { id: "finance" as const, label: "财务分析", icon: Wallet },
+  { id: "assets" as const, label: "数据资产", icon: Database },
+  { id: "subscribe" as const, label: "订阅推送", icon: BellRing },
+  { id: "governance" as const, label: "企业治理", icon: ShieldCheck, adminOnly: true },
 ];
+const visibleNavItems = computed(() =>
+  navItems.filter((item) => !item.adminOnly || auth.isEnterpriseAdmin),
+);
 const darkChartPalette = ["#43d7f5", "#6889ff", "#9b7aff", "#39cda7", "#f2b566", "#e57e9c", "#7dd3fc", "#c4b5fd"];
 const lightChartPalette = ["#5b6bef", "#7d5bee", "#4c9bff", "#2f9e7a", "#b56f12", "#c45b7a", "#5f8fd8", "#9b7aff"];
 const chartPalette = computed(() => (isDark.value ? darkChartPalette : lightChartPalette));
@@ -229,13 +242,18 @@ const todayLabel = computed(() => new Intl.DateTimeFormat("zh-CN", {
   year: "numeric", month: "long", day: "numeric", weekday: "long",
 }).format(lastUpdated.value));
 const dateRangeLabel = computed(() => overview.value?.period_label ?? "等待真实数据");
+const scenarioSeed = ref<{ metric: string; dimension: string; time_column: string; ts: number } | null>(null);
 const activeTitle = computed(() => ({
   dashboard: "经营驾驶舱",
   query: "智能问数",
   reports: "洞察报告",
   diagnosis: "经营诊断",
-  ledger: "数据资产台账",
-  finance: "收支管理",
+  scenario: "情景模拟",
+  radar: "异常雷达",
+  metrics: "指标口径",
+  ledger: "数据资产",
+  finance: "财务分析",
+  subscribe: "订阅推送",
 }[activeSection.value]));
 const greeting = computed(() => {
   const hour = lastUpdated.value.getHours();
@@ -485,7 +503,7 @@ function openNotification(item: AppNotification) {
   notificationOpen.value = false;
   if (item.section !== null) selectSection(item.section);
 }
-function handleNavSelect(id: Section | "ask" | "governance") {
+function handleNavSelect(id: Section | "ask" | "governance" | "assets") {
   if (id === "ask") {
     void router.push({
       path: "/ask",
@@ -497,7 +515,26 @@ function handleNavSelect(id: Section | "ask" | "governance") {
     void router.push("/enterprise");
     return;
   }
+  if (id === "assets") {
+    void router.push("/datasources");
+    return;
+  }
   selectSection(id);
+}
+function handleFinanceScenario(payload: { metric: string; dimension: string; time_column: string }): void {
+  scenarioSeed.value = { ...payload, ts: Date.now() };
+  selectSection("scenario");
+}
+async function handleAnomalyDiagnose(finding: AnomalyFinding): Promise<void> {
+  if (diagnosisCapabilities.value === null) await loadDiagnosis();
+  diagnosisMetric.value = finding.metric;
+  diagnosisDimension.value = finding.dimension;
+  diagnosisTime.value = finding.time_column;
+  diagnosisResult.value = null;
+  diagnosisIntent.value = null;
+  selectSection("diagnosis");
+  await nextTick();
+  await executeDiagnosis();
 }
 function selectSection(section: Section) {
   activeSection.value = section;
@@ -1715,7 +1752,7 @@ onMounted(async () => {
   if (preferredDatasourceId.value === null) preferredDatasourceId.value = datasourceReady.value?.id ?? null;
   // 支持从工作台等处通过 /workspace?section=diagnosis 直接落到指定模块。
   const querySection = route.query.section;
-  const sections: Section[] = ["dashboard", "query", "reports", "diagnosis", "ledger", "finance"];
+  const sections: Section[] = ["dashboard", "query", "reports", "diagnosis", "scenario", "radar", "metrics", "ledger", "finance", "subscribe"];
   if (typeof querySection === "string" && sections.includes(querySection as Section)) {
     selectSection(querySection as Section);
   }
@@ -1753,12 +1790,12 @@ onBeforeUnmount(() => {
       <button type="button" class="workspace-select interactive" @click="openDatasources"><span class="workspace-mark"><Database :size="16" /></span><span class="workspace-copy"><small>当前工作空间</small><strong>{{ datasourceLabel }}</strong></span><ChevronDown :size="14" class="dim" /></button>
       <div class="side-label">分析空间</div>
       <nav class="side-nav" aria-label="工作空间导航">
-        <button v-for="item in navItems" :key="item.id" type="button" class="nav-item interactive" :class="{ active: activeSection === item.id }" @click="handleNavSelect(item.id)"><component :is="item.icon" :size="17" /><span>{{ item.label }}</span><span v-if="item.id === 'reports' && reportRows.length" class="nav-count">{{ reportRows.length }}</span><i v-if="activeSection === item.id" class="nav-active" /></button>
+        <button v-for="item in visibleNavItems" :key="item.id" type="button" class="nav-item interactive" :class="{ active: activeSection === item.id }" @click="handleNavSelect(item.id)"><component :is="item.icon" :size="17" /><span>{{ item.label }}</span><span v-if="item.id === 'reports' && reportRows.length" class="nav-count">{{ reportRows.length }}</span><i v-if="activeSection === item.id" class="nav-active" /></button>
       </nav>
       <div class="side-divider" />
       <div class="side-label side-label-actions"><span>数据资源</span><button type="button" class="tiny-icon interactive" title="导入数据" @click="openUpload"><Plus :size="14" /></button></div>
       <button type="button" class="source-link interactive" @click="openDatasources"><i class="source-dot" /><span class="source-copy"><strong>{{ datasourceLabel }}</strong><small>{{ datasourceMeta }}</small></span><MoreHorizontal :size="15" class="dim" /></button>
-      <div class="side-bottom"><div class="engine-card"><div class="engine-heading"><span class="engine-icon"><Sparkles :size="13" /></span><strong>AI 分析引擎</strong><em>{{ liveAgentReady ? "LIVE" : "待配置" }}</em></div><p>{{ liveAgentReady ? activeModel?.model_name + " · 已激活" : "连接真实数据并激活模型" }}</p><div class="engine-meter"><i /></div><small>{{ liveAgentReady ? "Agent · SQL 网关 · DataLink" : "尚未具备真实分析条件" }}</small></div><div class="profile-wrap"><div v-if="profileOpen" class="profile-backdrop" @click="profileOpen = false" /><div v-if="profileOpen" class="profile-popover"><div class="profile-popover-head"><span class="avatar">{{ auth.avatarText }}</span><span class="profile-popover-name"><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.roleLabel }} · {{ auth.user?.username ?? "-" }}</small></span></div><div class="profile-row"><span>所属企业</span><strong>{{ auth.enterprise?.name ?? "未绑定企业" }}</strong></div><div class="profile-row"><span>企业 ID</span><strong class="profile-code">{{ auth.enterprise?.code ?? "-" }}</strong></div><button type="button" class="profile-menu-link interactive" @click="router.push('/me')"><Star :size="14" />个人中心</button><button type="button" class="profile-menu-link interactive" @click="openModelSettings"><Settings2 :size="14" />模型与引擎设置</button><button type="button" class="profile-logout-button interactive" @click="handleLogout"><LogOut :size="14" />退出登录</button></div><button type="button" class="profile-link interactive" :class="{ active: profileOpen }" @click="profileOpen = !profileOpen"><span class="avatar">{{ auth.avatarText }}</span><span><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.enterprise?.name ?? "未绑定企业" }}</small></span><MoreHorizontal :size="16" /></button></div></div>
+      <div class="side-bottom"><div class="side-aux"><button type="button" class="side-aux-link interactive" @click="router.push('/me')"><Star :size="13" /><span>个人中心</span></button><button type="button" class="side-aux-link interactive" @click="router.push('/help')"><CircleHelp :size="13" /><span>帮助中心</span></button></div><div class="engine-card"><div class="engine-heading"><span class="engine-icon"><Sparkles :size="13" /></span><strong>AI 分析引擎</strong><em>{{ liveAgentReady ? "LIVE" : "待配置" }}</em></div><p>{{ liveAgentReady ? activeModel?.model_name + " · 已激活" : "连接真实数据并激活模型" }}</p><div class="engine-meter"><i /></div><small>{{ liveAgentReady ? "Agent · SQL 网关 · DataLink" : "尚未具备真实分析条件" }}</small></div><div class="profile-wrap"><div v-if="profileOpen" class="profile-backdrop" @click="profileOpen = false" /><div v-if="profileOpen" class="profile-popover"><div class="profile-popover-head"><span class="avatar">{{ auth.avatarText }}</span><span class="profile-popover-name"><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.roleLabel }} · {{ auth.user?.username ?? "-" }}</small></span></div><div class="profile-row"><span>所属企业</span><strong>{{ auth.enterprise?.name ?? "未绑定企业" }}</strong></div><div class="profile-row"><span>企业 ID</span><strong class="profile-code">{{ auth.enterprise?.code ?? "-" }}</strong></div><button type="button" class="profile-menu-link interactive" @click="router.push('/me')"><Star :size="14" />个人中心</button><button type="button" class="profile-menu-link interactive" @click="openModelSettings"><Settings2 :size="14" />模型与引擎设置</button><button type="button" class="profile-logout-button interactive" @click="handleLogout"><LogOut :size="14" />退出登录</button></div><button type="button" class="profile-link interactive" :class="{ active: profileOpen }" @click="profileOpen = !profileOpen"><span class="avatar">{{ auth.avatarText }}</span><span><strong>{{ auth.user?.display_name ?? "未登录" }}</strong><small>{{ auth.enterprise?.name ?? "未绑定企业" }}</small></span><MoreHorizontal :size="16" /></button></div></div>
     </aside>
 
     <main class="main-area">
@@ -2088,9 +2125,24 @@ onBeforeUnmount(() => {
           <section class="panel insight-note"><i><Lightbulb :size="16" /></i><div><strong>资产状态</strong><p>{{ ledgerNote }}</p></div><em><ShieldCheck :size="13" />真实口径</em></section>
         </template>
 
+        <template v-else-if="activeSection === 'scenario'">
+          <ScenarioPanel :datasource-id="datasourceReady?.id ?? null" :datasource-name="datasourceReady?.name" :seed="scenarioSeed" />
+        </template>
+
+        <template v-else-if="activeSection === 'radar'">
+          <AnomalyRadarPanel :datasource-id="datasourceReady?.id ?? null" :datasource-name="datasourceReady?.name" @diagnose="handleAnomalyDiagnose" />
+        </template>
+
+        <template v-else-if="activeSection === 'metrics'">
+          <MetricCatalogPanel :datasource-id="datasourceReady?.id ?? null" :datasource-name="datasourceReady?.name" />
+        </template>
+
+        <template v-else-if="activeSection === 'subscribe'">
+          <SubscriptionPanel />
+        </template>
+
         <template v-else-if="activeSection === 'finance'">
-          <section class="page-heading module-heading"><div><div class="eyebrow"><i />FINANCE OVERVIEW</div><h1>收支管理 <span>收支一目了然。</span></h1><p>聚合收入、成本和现金流，及时发现经营变化。</p></div><button type="button" class="primary-action interactive" @click="openUpload"><Upload :size="14" />导入流水</button></section>
-          <section class="panel data-empty finance-empty"><Wallet :size="24" /><strong>当前接入的数据源不含收支字段</strong><span>UCI 银行营销与在线商店数据不包含收入、成本或支付状态。接入含金额与支付状态的财务数据后，此页会自动生成现金流与收支分析。</span><button type="button" class="outline-action interactive" @click="openDatasources">查看当前数据资产</button></section>
+          <FinancePanel :datasource-id="datasourceReady?.id ?? null" :datasource-name="datasourceReady?.name" @open-scenario="handleFinanceScenario" @upload="openUpload" />
         </template>
       </div></div>
     </main>

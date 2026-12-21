@@ -22,7 +22,11 @@ from server.dependencies import get_schedule_service, require_roles
 from server.responses import success_response
 
 router = APIRouter(prefix="/enterprise/schedules", tags=["schedules"])
-AdminAuthDep = Annotated[AuthContext | None, Depends(require_roles("enterprise_admin"))]
+# 订阅属于业务用户能力：管理员与分析师可创建/执行，查看者只读。
+AdminAuthDep = Annotated[
+    AuthContext | None,
+    Depends(require_roles("enterprise_admin", "analyst")),
+]
 ReadAuthDep = Annotated[
     AuthContext | None,
     Depends(require_roles("enterprise_admin", "analyst", "viewer")),

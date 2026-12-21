@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -25,7 +26,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from application.anomaly_service import AnomalyService
 from application.datasource_factory import build_datasource_service
+from application.secret_cipher import SecretCipher
+from application.webhook_service import WebhookService
 
+logger = logging.getLogger(__name__)
 _LOCAL_ZONE = ZoneInfo("Asia/Shanghai")
 _EVERY = re.compile(r"^every:(\d{1,5})$")
 _DAILY = re.compile(r"^daily:([01]\d|2[0-3]):([0-5]\d)$")
@@ -214,7 +218,53 @@ class ScheduleService:
                 next_run_after(job.schedule_spec, now=finished) if job.enabled else None
             ),
         )
+        await self._notify_webhooks(
+            job,
+            status=status,
+            summary=summary,
+            markdown=markdown,
+            finished=finished,
+        )
         return _run_read(updated)
+
+    async def _notify_webhooks(
+        self,
+        job: ScheduledJobModel,
+        *,
+        status: str,
+        summary: dict[str, object] | None,
+        markdown: str | None,
+        finished: datetime,
+    ) -> None:
+        """订阅开启推送时，把本次结果发到企业所有启用的 Webhook；失败不影响任务记录。"""
+
+        config = job.config_json or {}
+        if not config.get("push_webhook"):
+            return
+        try:
+            webhooks = WebhookService(
+                self._db,
+                enterprise_id=self._scope(),
+                cipher=SecretCipher(self._settings.secret_master_key),
+                allow_private_hosts=self._settings.app_env == "development",
+            )
+            await webhooks.notify(
+                {
+                    "event": f"schedule.{status}",
+                    "job": {
+                        "id": job.id,
+                        "kind": job.kind,
+                        "schedule_spec": job.schedule_spec,
+                    },
+                    "status": status,
+                    "title": "自动周报" if job.kind == "weekly_report" else "异常扫描",
+                    "summary": summary,
+                    "markdown": markdown,
+                    "generated_at": finished.isoformat(),
+                }
+            )
+        except Exception:  # noqa: BLE001 - 推送失败不能回滚任务执行结果
+            logger.exception("Schedule webhook push failed job_id=%s", job.id)
 
     async def _run_anomaly_scan(
         self, job: ScheduledJobModel
@@ -298,6 +348,7 @@ class ScheduleService:
             "period_start": since.isoformat(),
             "period_end": now.isoformat(),
             "datasource_id": source.id,
+            "datasource_name": source.name,
             "run_count": int(stats[0] or 0),
             "tokens_used": int(stats[1] or 0),
             "succeeded_runs": int(stats[2] or 0),
